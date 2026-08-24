@@ -1,0 +1,4 @@
+id,title,source,year,nets,llm_decision,llm_reason,human_decision,agree,queued_because,mode,minutes,note
+# CANONICAL screening-decisions schema + worked example. This first row is the single source of truth for the screening tool's columns; screen-ui/ reads it and writes one row per reviewed record as screening-<reviewer>.csv. The PI/RA screens in the tool — not by editing this file. scripts/qa.sh checks the tool against this header.
+# human_decision: include | exclude. agree: 1 if human_decision == llm_decision, else 0 (blank in --blind mode, where the LLM call is hidden). queued_because: exclude | include-sampled | blind-sample. nets are ';'-separated. The EXAMPLE row below is illustrative and is ignored by the tool and any analysis.
+EXAMPLE-10.1000-demo,An example abstract from your search,OpenAlex,2019,reviews;topic-core,exclude,"auto-flagged as off-topic",include,0,exclude,spotcheck,0.6,"PI override — on topic on a close read"

@@ -1,0 +1,27 @@
+DEMO SOURCE — fictional "Okonkwo & Park (2021), Journal of Vision"
+(stands in for the original paper's text; for trying the audit UI only)
+
+p. 410 — Methods
+Participants viewed contrast-reversing gratings while EEG was recorded.
+Gratings reversed contrast at 12 Hz across 4-second trials, with 80 trials per
+condition. EEG was recorded from a 64-channel montage and band-pass filtered
+0.1–40 Hz. Twenty-four adults (n = 24) completed the task.
+
+p. 412 — Results
+Amplitude at the stimulation frequency was significantly greater for attended
+than for unattended gratings (n = 24). Across the tested range the attention
+effect was largest at 12 Hz. Attended responses were approximately 30% larger
+than unattended responses; the authors note this is comparable in size to
+previously reported attentional effects.
+
+---
+Notes for the person trying the demo (this section is not part of the "paper"):
+This source is deliberately built so the page MIS-states a few things, mirroring
+the rubric's worked example:
+  • kr1  — matches the source (should score all ✓).
+  • kr2  — the page says 15 Hz, the source says 12 Hz  → number ✗ (critical).
+  • kr3  — "tripled" vs the source's "~30%" (number ✗), the quote is paraphrased
+            (quote ✗), and "largest in the literature" is unsupported (scope ✗);
+            the source actually calls it "comparable" to prior work → critical.
+  • m1/m2 — the methods parameters match the source (should score ✓).
+Try scoring it, hit Submit, and look at output/audit-<rater>.csv.

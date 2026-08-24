@@ -1,0 +1,85 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.~*
+
+# Python (in case Claude generates analysis scripts)
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Node (if anyone adds JS tooling)
+node_modules/
+
+# Claude / LLM session artifacts
+.claude/
+.cowork/
+
+# Full-text source material — DEFAULT-DENY (copyright + repo size).
+# raw/ holds verbatim full text of papers, much of it paywalled. The wiki
+# pages cite it via DOI, so the repo works without it; committing it to a
+# shared/public repo redistributes publisher content, and anything ever
+# committed stays in history even after deletion. If your corpus is
+# verified open-access and the repo stays private, you may narrow these
+# (e.g. un-ignore specific files with `!raw/txt/<file>.md`).
+raw/txt/*.md
+raw/pdf/*.pdf
+raw/html/*
+raw/xml/*
+raw/epub/*
+!raw/*/.gitkeep
+Clippings/*.md
+
+# Third-party reference documents — linked via reference/README.md, not redistributed
+reference/*.pdf
+
+# Validation — SEALED files that would unblind the audit if shared. Never commit.
+validation/arm-assignments.csv
+validation/calibration/answer-key.csv
+
+# Audit-UI / screen-UI runtime output — research data, kept out of the repo
+# (real runs point --out at validation/audit-data/, which IS committed).
+validation/audit-ui/output/
+validation/screen-ui/output/
+
+# release-audit-set.sh scratch builds — the per-auditor distributions are
+# published to separate per-auditor repos, never committed to the build repo.
+validation/dist/
+
+# Derived documents (regenerate from the Markdown source; don't track binaries)
+# .docx via pandoc; .zip is the OSF instrument bundle rebuilt from the repo (protocol §7).
+*.docx
+*.zip
+
+# Secrets — API keys etc. Never commit (the repo goes public at release).
+# .env.example is the committed template; real values live in .env.
+.env
+.env.local
+
+# Bibliography / clipping working files — these can get large; case-by-case
+# raw/search-rounds/bibliography_*.md
+
+# Quartz HTML layer (optional; created by scripts/add-html.sh — see bootstrap §10)
+site/node_modules/
+site/public/
+site/.quartz-cache/
+
+# Generated interop / build artifacts — regenerate from the wiki, don't track.
+# scripts/export-okf.py writes the OKF bundle here (see scripts/export-okf.README.md).
+build/
+
+# Temp / backup
+*.tmp
+*.bak
+*.orig

@@ -1,0 +1,8 @@
+page,claim_id,rater,quote_ok,number_ok,direction_ok,scope_ok,fabrication,severity,minutes,notes
+# CANONICAL audit-form schema + worked example. This first row is the single source of truth for the form's columns; the audit tool (audit-ui/) reads it and writes one file per rater as audit-<rater>.csv; an optional lab-provided analysis script (validation/analysis/analyze.py) can consume the same columns; scripts/qa.sh checks the tool (and that analysis, if present) agree. RAs score in the tool — not by editing this file.
+# One row per claim per rater. claim_id __page__ = the page-level fabrication sweep (claim checks left NA there). Checks: 1 pass / 0 fail / NA not-applicable. severity: critical | minor | none.
+# 'minutes' is logged once per page by each rater (put it on the __page__ row; leave blank on claim rows). The EXAMPLE rows below illustrate the rubric coding and are ignored by the tool and the analysis.
+EXAMPLE-2021-Okonkwo-JVis.md,kr1,MB,1,1,1,1,NA,none,,quote verbatim; N and direction match
+EXAMPLE-2021-Okonkwo-JVis.md,kr2,MB,NA,0,1,1,NA,critical,,derived number 15Hz but source says 12Hz
+EXAMPLE-2021-Okonkwo-JVis.md,kr3,MB,0,0,1,0,NA,critical,,paraphrased quote; magnitude wrong; unsupported superlative
+EXAMPLE-2021-Okonkwo-JVis.md,__page__,MB,NA,NA,NA,NA,0,none,18,no fabrication; note kr3 superlative

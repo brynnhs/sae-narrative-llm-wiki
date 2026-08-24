@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Abstract screening (prototype)</title>
+<style>
+  /* NCIL palette — navy #1D3557, teal #457B9D, steel #768AA1, powder #A8DADC, mint #F1FAEE.
+     Include/exclude chips stay green/red on purpose: semantic colour for a decision task. */
+  :root {
+    --bg:#F1FAEE; --fg:#1D3557; --card:#ffffff; --line:#cde0e2; --muted:#768AA1;
+    --header-bg:#1D3557; --header-fg:#F1FAEE; --header-muted:#A8DADC; --header-chip:#2a4767;
+    --accent:#457B9D; --accent-bg:#e3eef3; --on-accent:#F1FAEE;
+    --ok:#2e7d32; --ok-bg:#e7f3e8; --bad:#c62828; --bad-bg:#fbe9e7;
+    --llm-bg:#eef6f6; --llm-line:#A8DADC;
+  }
+  :root[data-theme="dark"] {
+    --bg:#10203a; --fg:#F1FAEE; --card:#1D3557; --line:#34527a; --muted:#A8DADC;
+    --header-bg:#0c1830; --header-fg:#F1FAEE; --header-muted:#A8DADC; --header-chip:#244266;
+    --accent:#A8DADC; --accent-bg:#23415f; --on-accent:#1D3557;
+    --ok:#6cc070; --ok-bg:#173a1f; --bad:#ef6b66; --bad-bg:#3a1c1a;
+    --llm-bg:#19304f; --llm-line:#457B9D;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif; color:var(--fg); background:var(--bg); }
+  header { background:var(--header-bg); color:var(--header-fg); padding:.5rem 1rem; display:flex; gap:1rem; align-items:center; position:sticky; top:0; z-index:5; }
+  header b { font-size:1.05rem; } header .sp { flex:1; }
+  header #progress, header #modeTag { color:var(--header-muted); font-size:.85rem; background:var(--header-chip); padding:.2rem .6rem; border-radius:4px; }
+  header .timer { font-variant-numeric:tabular-nums; background:var(--header-chip); padding:.2rem .6rem; border-radius:4px; }
+  header #themeToggle { background:var(--header-chip); color:var(--header-fg); border:none; padding:.25rem .55rem; border-radius:4px; cursor:pointer; font-size:1rem; line-height:1; }
+  .wrap { max-width:820px; margin:0 auto; padding:1.2rem 1rem 6rem; }
+  .meta { color:var(--muted); font-size:.85rem; margin:.1rem 0 .6rem; display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; }
+  .meta .tag { border:1px solid var(--line); border-radius:999px; padding:.05rem .55rem; }
+  h1.title { font-size:1.25rem; line-height:1.35; margin:.2rem 0 .4rem; }
+  .abstract { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:.9rem 1rem; white-space:pre-wrap; }
+  .llm { border-left:3px solid var(--llm-line); background:var(--llm-bg); border-radius:6px; padding:.5rem .8rem; margin:1rem 0; font-size:.92rem; }
+  .llm .lblk { font-weight:700; }
+  .blindnote { color:var(--muted); font-style:italic; margin:1rem 0; }
+  .decide { display:flex; gap:.6rem; margin:1.1rem 0 .4rem; }
+  .dchip { flex:1; text-align:center; border:2px solid var(--line); border-radius:10px; padding:.7rem; cursor:pointer; user-select:none; font-weight:700; background:var(--card); color:var(--fg); }
+  .dchip[data-kind="include"].sel { border-color:var(--ok); color:var(--ok); background:var(--ok-bg); }
+  .dchip[data-kind="exclude"].sel { border-color:var(--bad); color:var(--bad); background:var(--bad-bg); }
+  .dchip .sub { display:block; font-weight:400; font-size:.78rem; color:var(--muted); margin-top:.15rem; }
+  .recco { font-size:.82rem; color:var(--muted); margin:.1rem 0 .2rem; }
+  textarea { font:inherit; width:100%; padding:.4rem .5rem; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--fg); resize:vertical; margin-top:.5rem; }
+  .bar { position:fixed; bottom:0; left:0; right:0; background:var(--card); border-top:1px solid var(--line); padding:.6rem 1rem; display:flex; gap:.6rem; align-items:center; }
+  .bar .inner { max-width:820px; margin:0 auto; width:100%; display:flex; gap:.6rem; align-items:center; }
+  .bar .sp { flex:1; }
+  .msg { font-size:.9rem; }
+  button#next { font:inherit; padding:.5rem 1.1rem; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:var(--on-accent); cursor:pointer; }
+  button#next:disabled { opacity:.5; cursor:default; }
+  .hint { color:var(--muted); font-size:.85rem; }
+</style>
+</head>
+<body>
+<header>
+  <b>Abstract screening</b>
+  <span id="modeTag"></span>
+  <span class="sp"></span>
+  <span id="progress"></span>
+  <span>reviewer <b id="reviewer"></b></span>
+  <span class="timer" id="timer">0:00</span>
+  <button id="themeToggle" title="Toggle light / dark">☾</button>
+</header>
+
+<div class="wrap" id="wrap">
+  <div class="meta" id="meta"></div>
+  <h1 class="title" id="title"></h1>
+  <div class="abstract" id="abstract"></div>
+
+  <div id="llmBox"></div>
+
+  <div class="recco" id="recco"></div>
+  <div class="decide">
+    <div class="dchip" data-kind="include" id="incl">Include<span class="sub">in scope — keep for full-text / ingest</span></div>
+    <div class="dchip" data-kind="exclude" id="excl">Exclude<span class="sub">out of scope per §2 criteria</span></div>
+  </div>
+  <textarea id="note" rows="2" placeholder="Reason / note (required when you override the LLM, otherwise optional)"></textarea>
+</div>
+
+<div class="bar">
+  <div class="inner">
+    <span class="hint" id="qbecause"></span>
+    <span class="sp"></span>
+    <span class="msg" id="msg"></span>
+    <button id="next" disabled>Save &amp; next →</button>
+  </div>
+</div>
+
+<script>
+let TASK=null, started=Date.now(), decision=null;
+
+function tick(){ const s=Math.floor((Date.now()-started)/1000); document.getElementById('timer').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
+setInterval(tick,1000);
+
+function applyTheme(t){ document.documentElement.dataset.theme=t; document.getElementById('themeToggle').textContent = t==='dark'?'☀':'☾'; }
+applyTheme(localStorage.getItem('screen-theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+document.getElementById('themeToggle').onclick=()=>{ const t=document.documentElement.dataset.theme==='dark'?'light':'dark'; localStorage.setItem('screen-theme',t); applyTheme(t); };
+
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function pick(kind){
+  decision=kind;
+  document.getElementById('incl').classList.toggle('sel', kind==='include');
+  document.getElementById('excl').classList.toggle('sel', kind==='exclude');
+  updateNext();
+}
+function overriding(){ return TASK && !TASK.blind && TASK.llm_decision && decision && decision!==TASK.llm_decision; }
+function updateNext(){
+  const needNote = overriding() && !document.getElementById('note').value.trim();
+  document.getElementById('next').disabled = !decision || needNote;
+  document.getElementById('recco').textContent = overriding()
+    ? '⚠ You are overriding the LLM — a note is required.' : '';
+}
+document.getElementById('incl').onclick=()=>pick('include');
+document.getElementById('excl').onclick=()=>pick('exclude');
+document.getElementById('note').addEventListener('input', updateNext);
+
+async function load(){
+  TASK=await (await fetch('/api/task')).json();
+  document.getElementById('reviewer').textContent=TASK.reviewer;
+  document.getElementById('modeTag').textContent = TASK.blind ? 'Module B · blind' : 'spot-check';
+  if(TASK.done){
+    document.getElementById('wrap').innerHTML=`<h2>Screening complete ✓</h2><p>You reviewed ${TASK.total} record(s). Your decisions are saved; you can close this window.</p>`;
+    document.getElementById('progress').textContent=''; document.querySelector('.bar').style.display='none';
+    return;
+  }
+  started=Date.now(); decision=null;
+  document.getElementById('progress').textContent=`record ${TASK.index} of ${TASK.total}`;
+  const m=[]; if(TASK.source) m.push(`<span class="tag">${escapeHtml(TASK.source)}</span>`);
+  if(TASK.year) m.push(`<span class="tag">${escapeHtml(TASK.year)}</span>`);
+  if(TASK.nets) m.push(`<span class="tag">nets: ${escapeHtml(TASK.nets)}</span>`);
+  if(TASK.id) m.push(`<span class="tag">${escapeHtml(TASK.id)}</span>`);
+  document.getElementById('meta').innerHTML=m.join(' ');
+  document.getElementById('title').textContent=TASK.title;
+  document.getElementById('abstract').textContent=TASK.abstract;
+  const qb={'exclude':'queued because the LLM excluded it (PI reviews 100% of excludes)',
+            'include-sampled':'queued as part of the seeded 20% sample of LLM includes',
+            'blind-sample':'Module-B blind sample — decide independently'}[TASK.queued_because]||'';
+  document.getElementById('qbecause').textContent=qb;
+  const llm=document.getElementById('llmBox');
+  if(!TASK.blind && TASK.llm_decision){
+    llm.innerHTML=`<div class="llm"><span class="lblk">LLM decision:</span> ${escapeHtml(TASK.llm_decision)}${TASK.llm_reason?` — ${escapeHtml(TASK.llm_reason)}`:''}<div class="hint" style="margin-top:.3rem">Confirm it, or pick the other option to override.</div></div>`;
+    // pre-highlight the LLM's call so confirming is one click; override is explicit
+    pick(TASK.llm_decision);
+  } else {
+    llm.innerHTML=`<p class="blindnote">Blind screen — decide include/exclude from the abstract alone, against the §2 criteria.</p>`;
+  }
+  document.getElementById('note').value='';
+  document.getElementById('msg').textContent='';
+  const more=TASK.index<TASK.total;
+  document.getElementById('next').textContent = TASK.sync ? (more?'Save, sync & next →':'Save, sync & finish ✓')
+                                                          : (more?'Save & next →':'Save & finish');
+  updateNext(); window.scrollTo(0,0);
+}
+
+document.getElementById('next').onclick=async()=>{
+  if(!decision) return;
+  const minutes=((Date.now()-started)/60000).toFixed(2);
+  const body={human_decision:decision, note:document.getElementById('note').value.trim(), minutes};
+  const msg=document.getElementById('msg'); msg.textContent='saving…';
+  const res=await (await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+  if(res.ok){
+    let s='✓ saved'; if(res.sync) s+=` · ${res.sync.message}`;
+    msg.textContent=s; setTimeout(load,(res.sync&&res.sync.committed&&!res.sync.pushed)?1600:400);
+  } else { msg.textContent=`error: ${res.error}`; }
+};
+
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Extraction-fidelity audit (prototype)</title>
+<style>
+  /* NCIL palette — navy #1D3557, teal #457B9D, steel #768AA1, powder #A8DADC, mint #F1FAEE.
+     Pass/fail chips stay green/red on purpose: semantic colour for a correctness task. */
+  :root {
+    --bg:#F1FAEE; --fg:#1D3557; --panel:#F1FAEE; --card:#ffffff; --line:#cde0e2; --muted:#768AA1;
+    --header-bg:#1D3557; --header-fg:#F1FAEE; --header-muted:#A8DADC; --header-chip:#2a4767;
+    --accent:#457B9D; --accent-bg:#e3eef3; --on-accent:#F1FAEE;
+    --ok:#2e7d32; --ok-bg:#e7f3e8; --bad:#c62828; --bad-bg:#fbe9e7; --na:#768AA1; --na-bg:#e8edf1;
+    --anchor-bg:#eef6f6; --anchor-line:#A8DADC;
+    --sweep-border:#457B9D; --sweep-bg:#eaf4f4; --sweep-fg:#1D3557;
+  }
+  :root[data-theme="dark"] {
+    --bg:#10203a; --fg:#F1FAEE; --panel:#152840; --card:#1D3557; --line:#34527a; --muted:#A8DADC;
+    --header-bg:#0c1830; --header-fg:#F1FAEE; --header-muted:#A8DADC; --header-chip:#244266;
+    --accent:#A8DADC; --accent-bg:#23415f; --on-accent:#1D3557;
+    --ok:#6cc070; --ok-bg:#173a1f; --bad:#ef6b66; --bad-bg:#3a1c1a; --na:#9fb6c9; --na-bg:#22344b;
+    --anchor-bg:#19304f; --anchor-line:#457B9D;
+    --sweep-border:#457B9D; --sweep-bg:#16303f; --sweep-fg:#A8DADC;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif; color:var(--fg); background:var(--bg); }
+  header { background:var(--header-bg); color:var(--header-fg); padding:.5rem 1rem; display:flex; gap:1rem; align-items:center; position:sticky; top:0; z-index:5; }
+  header b { font-size:1.05rem; } header .sp { flex:1; }
+  header #meta, header #progress { color:var(--header-muted); font-size:.85rem; }
+  header #progress { background:var(--header-chip); padding:.2rem .6rem; border-radius:4px; }
+  header .timer { font-variant-numeric:tabular-nums; background:var(--header-chip); padding:.2rem .6rem; border-radius:4px; }
+  header #themeToggle { background:var(--header-chip); color:var(--header-fg); border:none; padding:.25rem .55rem; border-radius:4px; cursor:pointer; font-size:1rem; line-height:1; }
+  .wrap { display:flex; height:calc(100vh - 48px); }
+  .pane { overflow:auto; padding:1rem; }
+  #paper { width:46%; flex:0 0 auto; background:var(--panel); display:flex; flex-direction:column; }
+  #paper #paperBody { flex:1 1 auto; min-height:0; overflow:auto; }
+  #paper iframe { width:100%; height:100%; display:block; border:1px solid var(--line); background:#fff; }
+  #paper pre { white-space:pre-wrap; font:13px/1.5 ui-monospace,Menlo,monospace; color:var(--fg); }
+  #paper .srchead { display:flex; gap:.6rem; align-items:center; margin-bottom:.3rem; flex-wrap:wrap; }
+  #paper #doiLink { font-weight:600; color:var(--accent); text-decoration:none; border:1px solid var(--accent); border-radius:5px; padding:.2rem .5rem; }
+  #paper #doiLink:hover { background:var(--accent-bg); }
+  #paper .srcnote { font-size:.82rem; color:var(--muted); margin:.1rem 0 .5rem; }
+  #form { flex:1 1 0; min-width:0; }
+  #divider { flex:0 0 6px; cursor:col-resize; background:var(--line); }
+  #divider:hover, body.dragging #divider { background:var(--accent); }
+  body.dragging { cursor:col-resize; user-select:none; }
+  body.dragging iframe { pointer-events:none; }
+  .claim { border:1px solid var(--line); border-radius:8px; padding:.7rem .8rem; margin:.6rem 0; background:var(--card); }
+  .claim .cid { font-weight:700; color:var(--fg); }
+  .claim .ctext { margin:.2rem 0; }
+  .claim .anchor { font-size:.85rem; color:var(--muted); border-left:3px solid var(--anchor-line); padding:.1rem .6rem; margin:.3rem 0; background:var(--anchor-bg); }
+  .claim .loc { font-size:.8rem; font-weight:700; color:var(--accent); margin:.15rem 0 .25rem; letter-spacing:.01em; }
+  .legend { font-size:.82rem; color:var(--muted); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:.4rem .7rem; margin:.5rem 0; }
+  .legend > summary { cursor:pointer; font-weight:600; color:var(--fg); }
+  .legend ul { margin:.4rem 0; padding-left:1.1rem; }
+  .legend li { margin:.18rem 0; }
+  .legend b { color:var(--fg); }
+  #tip { display:none; position:fixed; z-index:1000; max-width:340px; background:var(--header-bg); color:var(--header-fg); border:1px solid var(--line); border-radius:6px; padding:.45rem .6rem; font-size:.8rem; line-height:1.4; box-shadow:0 6px 18px rgba(0,0,0,.28); pointer-events:none; }
+  .checks { display:flex; gap:.4rem; flex-wrap:wrap; margin:.4rem 0; }
+  .chip { border:1px solid var(--line); border-radius:6px; padding:.25rem .55rem; cursor:pointer; user-select:none; font-size:.9rem; min-width:5.2rem; text-align:center; background:var(--card); color:var(--fg); }
+  .chip .v { font-weight:700; }
+  .chip[data-state="1"] { border-color:var(--ok); color:var(--ok); background:var(--ok-bg); }
+  .chip[data-state="0"] { border-color:var(--bad); color:var(--bad); background:var(--bad-bg); }
+  .chip[data-state="NA"] { border-color:var(--na); color:var(--na); background:var(--na-bg); }
+  .chip[data-state="none"] { border-style:dashed; color:var(--muted); background:var(--card); }
+  .sev { margin:.3rem 0; }
+  .sev.hidden { display:none; }
+  select, input[type=text], textarea { font:inherit; padding:.25rem .4rem; border:1px solid var(--line); border-radius:5px; background:var(--card); color:var(--fg); }
+  textarea { width:100%; max-width:100%; min-height:2.8rem; resize:both; }
+  .sweep { border:2px solid var(--sweep-border); border-radius:8px; padding:.8rem; margin:1rem 0; background:var(--sweep-bg); }
+  .sweep h3 { margin:.2rem 0; color:var(--sweep-fg); }
+  button { font:inherit; padding:.5rem 1rem; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:var(--on-accent); cursor:pointer; }
+  button.ghost { background:var(--card); color:var(--fg); border-color:var(--line); }
+  .bar { position:sticky; bottom:0; background:var(--card); border-top:1px solid var(--line); padding:.6rem 1rem; display:flex; gap:.6rem; align-items:center; }
+  .bar .sp { flex:1; }
+  .msg { font-size:.9rem; color:var(--fg); }
+  .hint { color:var(--muted); font-size:.85rem; }
+</style>
+</head>
+<body>
+<header>
+  <b>Extraction-fidelity audit</b>
+  <span id="meta"></span>
+  <span class="sp"></span>
+  <span id="progress"></span>
+  <span>rater <b id="rater"></b></span>
+  <span class="timer" id="timer">0:00</span>
+  <button id="themeToggle" title="Toggle light / dark">☾</button>
+</header>
+
+<div class="wrap">
+  <div class="pane" id="paper">
+    <div class="srchead">
+      <a id="doiLink" target="_blank" rel="noopener"></a>
+      <button class="ghost" id="togglePaper">Show extracted text</button>
+    </div>
+    <p class="srcnote" id="srcnote"></p>
+    <div id="paperBody"></div>
+  </div>
+
+  <div id="divider" title="Drag to resize · double-click to reset"></div>
+
+  <div class="pane" id="form">
+    <p class="hint">For each claim, check the paper at the cited spot, then score every chip: click to set ✓ pass → ✗ fail → NA. Chips <b>start unscored (–)</b> — most claims pass, but you must set each chip (✓ / ✗ / NA) before saving; your job is to catch the ones that don't.</p>
+    <details class="legend" open>
+      <summary>What the four checks mean (rubric §2–3)</summary>
+      <ul>
+        <li><b>quote</b> — the anchored “…” appears <b>word-for-word</b> in the source at the cited spot. ✗ if paraphrased, stitched from non-adjacent sentences, or not found there.</li>
+        <li><b>number</b> — every number matches the source. ✗ if any value differs, including a unit or a meaning-changing rounding.</li>
+        <li><b>direction</b> — the stated direction (↑/↓, larger/smaller, A&gt;B, present/absent) matches. ✗ if reversed, or a null effect stated as present (or vice-versa).</li>
+        <li><b>scope</b> — the claim is <b>no broader</b> than the source supports. ✗ if it over-generalizes, drops a hedge (“may”, “in this sample”), or makes an unsupported superlative.</li>
+      </ul>
+      <p style="margin:.3rem 0 .1rem"><b>NA</b> = genuinely can’t score (passage ambiguous, or the cited spot doesn’t address the claim). On any ✗, set <b>severity</b>: <b>critical</b> = would mislead a reader who acted on it (wrong number, reversed direction, fabrication); <b>minor</b> = imprecise but not misleading (slightly over-broad, harmless rounding, near-verbatim quote).</p>
+    </details>
+    <p class="hint" style="margin-top:-.4rem">Claim IDs: <b>kr#</b> = a <b>K</b>ey-<b>r</b>esults claim · <b>m#</b> = a <b>M</b>ethods parameter · <b>x#</b> = a claim you added.</p>
+    <div id="claims"></div>
+
+    <div class="sweep">
+      <h3>Page-level sweep (do this last)</h3>
+      <p class="hint">Now look across the <b>whole page</b> against the paper — not just the claims above. Did the page invent anything (a finding, quote, or citation with no basis in the paper)? Any superlative ("first/only/largest") the paper doesn't support? Any statistic with no anchor that should have one?</p>
+      <label><b>Fabrication found?</b>
+        <select id="fab"><option value="0">No — nothing invented</option><option value="1">Yes — something has no basis in the source</option></select>
+      </label>
+      <textarea id="fabNotes" rows="2" placeholder="If yes (or for any superlative / missed-anchor concern), describe it here."></textarea>
+    </div>
+  </div>
+</div>
+
+<div class="bar">
+  <button class="ghost" id="addClaim">+ Add a claim the tool missed</button>
+  <span class="sp"></span>
+  <span class="msg" id="msg"></span>
+  <button id="submit">Submit page audit</button>
+</div>
+
+<script>
+const CHECKS = ["quote_ok","number_ok","direction_ok","scope_ok"];
+const CHECK_LABEL = {quote_ok:"quote", number_ok:"number", direction_ok:"direction", scope_ok:"scope"};
+const CHECK_HELP = {
+  quote_ok: "Quote — the anchored “…” appears word-for-word in the source at the cited spot. ✗ if paraphrased, stitched from non-adjacent sentences, or not found there.",
+  number_ok: "Number — every number matches the source. ✗ if any value differs, including a unit or a meaning-changing rounding.",
+  direction_ok: "Direction — the stated direction (↑/↓, larger/smaller, A>B, present/absent) matches. ✗ if reversed, or a null stated as an effect (or vice-versa).",
+  scope_ok: "Scope — the claim is no broader than the source supports. ✗ if it over-generalizes, drops a hedge (“may”, “in this sample”), or makes an unsupported superlative.",
+};
+const SEV_HELP = "Severity (set only when a check fails). critical — would mislead a reader who acted on it: wrong number, reversed direction, fabrication. minor — imprecise but not misleading: slightly over-broad, harmless rounding, near-verbatim quote.";
+const CYCLE = {"none":"1","1":"0","0":"NA","NA":"1"};  // unscored → pass → fail → NA → pass (never back to unscored)
+const GLYPH = {"none":"–","1":"✓","0":"✗","NA":"NA"};
+let TASK=null, started=Date.now();
+
+function tick(){ const s=Math.floor((Date.now()-started)/1000); document.getElementById('timer').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; }
+setInterval(tick,1000);
+
+// theme: default to OS preference, remember the rater's choice
+function applyTheme(t){ document.documentElement.dataset.theme=t; document.getElementById('themeToggle').textContent = t==='dark'?'☀':'☾'; }
+applyTheme(localStorage.getItem('audit-theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+document.getElementById('themeToggle').onclick=()=>{ const t=document.documentElement.dataset.theme==='dark'?'light':'dark'; localStorage.setItem('audit-theme',t); applyTheme(t); };
+
+function chip(claimEl, check){
+  const c=document.createElement('span'); c.className='chip'; c.dataset.check=check; c.dataset.state='none';
+  c.dataset.tip=CHECK_HELP[check]||'';
+  c.innerHTML=`<span class="lbl">${CHECK_LABEL[check]}</span> <span class="v">–</span>`;
+  c.onclick=()=>{ c.dataset.state=CYCLE[c.dataset.state]; c.querySelector('.v').textContent=GLYPH[c.dataset.state]; syncSeverity(claimEl); };
+  return c;
+}
+function syncSeverity(claimEl){
+  const anyFail=[...claimEl.querySelectorAll('.chip')].some(c=>c.dataset.state==='0');
+  const sev=claimEl.querySelector('.sev'); sev.classList.toggle('hidden',!anyFail);
+}
+function claimCard(cl, extra){
+  const el=document.createElement('div'); el.className='claim'; el.dataset.cid=cl.id;
+  el.innerHTML=`<div><span class="cid">${cl.id}</span> ${extra?'<span class="hint">(added by you)</span>':''}</div>
+    <div class="ctext">${escapeHtml(cl.text||'')}</div>
+    ${cl.anchor
+      ? `<div class="anchor">“${escapeHtml(cl.anchor)}”</div>${cl.locator?`<div class="loc">📄 ${escapeHtml(cl.locator)}</div>`:''}`
+      : `<div class="hint">${cl.derived?'derived value — no quote to check (set quote = NA)':'no anchor on the page'}</div>`}`;
+  const checks=document.createElement('div'); checks.className='checks';
+  CHECKS.forEach(ch=>checks.appendChild(chip(el,ch))); el.appendChild(checks);
+  const sev=document.createElement('div'); sev.className='sev hidden'; sev.dataset.tip=SEV_HELP;
+  sev.innerHTML=`severity <select class="sevsel"><option value="critical">critical</option><option value="minor">minor</option></select>`;
+  el.appendChild(sev);
+  const nt=document.createElement('textarea'); nt.rows=3; nt.className='note'; nt.placeholder='note (optional)'; el.appendChild(nt);
+  return el;
+}
+function escapeHtml(s){ return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function pageNum(loc){ const m=(loc||'').match(/p+\.?\s*(\d+)/i); return m?parseInt(m[1],10):1e6; }
+// display order: by source page, then position-within-source, then original (stable). claim_ids are unchanged.
+function orderedClaims(claims){
+  const hay=(TASK.source_text||'').replace(/\s+/g,' ').toLowerCase();
+  const pos=cl=>{ if(!cl.anchor) return 1e9; const n=cl.anchor.replace(/\s+/g,' ').toLowerCase().slice(0,30); if(!n) return 1e9; const i=hay.indexOf(n); return i<0?1e9:i; };
+  return claims.map((cl,idx)=>({cl,idx,p:pageNum(cl.locator),s:pos(cl)}))
+    .sort((a,b)=> a.p-b.p || a.s-b.s || a.idx-b.idx).map(x=>x.cl);
+}
+
+async function load(){
+  TASK=await (await fetch('/api/task')).json();
+  document.getElementById('rater').textContent=TASK.rater;
+  if(TASK.done){
+    document.querySelector('.wrap').innerHTML=`<div class="pane"><h2>All your assigned pages are complete ✓</h2><p>You scored ${TASK.total} page(s). Your scores are saved; you can close this window.</p></div>`;
+    document.getElementById('meta').textContent=''; document.getElementById('progress').textContent='';
+    document.getElementById('submit').disabled=true; document.getElementById('addClaim').disabled=true;
+    return;
+  }
+  started=Date.now();  // reset the timer for each new page
+  document.getElementById('meta').textContent=`${TASK.page} — ${TASK.page_title}`;
+  document.getElementById('progress').textContent = TASK.total>1 ? `page ${TASK.index} of ${TASK.total}` : `${TASK.claims.length} claims`;
+  const more = TASK.index < TASK.total;
+  const sb=document.getElementById('submit');
+  sb.textContent = TASK.sync ? (more ? 'Finish, sync & next page →' : 'Finish & sync ✓')
+                             : (more ? 'Save & next page →' : 'Save & finish');
+  const dl=document.getElementById('doiLink');
+  if(TASK.doi){
+    const url='https://doi.org/'+TASK.doi;
+    dl.href=url; dl.textContent='Open published paper (DOI) ↗'; dl.style.display='';
+    dl.onclick=(e)=>{ e.preventDefault(); const w=window.open(url,'paperwin','popup,width=950,height=1000,left=60,top=60'); if(w){ w.opener=null; w.focus(); } };
+  } else { dl.style.display='none'; }
+  const cont=document.getElementById('claims'); cont.innerHTML='';
+  orderedClaims(TASK.claims).forEach(cl=>cont.appendChild(claimCard(cl,false)));
+  document.getElementById('fab').value='0'; document.getElementById('fabNotes').value='';
+  document.getElementById('msg').textContent='';
+  renderPaper(true);
+}
+let showingPdf=true;
+function renderPaper(pdfPref){
+  const b=document.getElementById('paperBody'), t=document.getElementById('togglePaper');
+  showingPdf = pdfPref && TASK.has_pdf;
+  if(showingPdf){ b.innerHTML=`<iframe src="/pdf"></iframe>`; t.textContent='Show extracted text'; }
+  else { b.innerHTML=`<pre>${escapeHtml(TASK.source_text)}</pre>`; t.textContent = TASK.has_pdf?'Show PDF':'(no PDF for this task)'; }
+  const note=document.getElementById('srcnote');
+  if(note){ note.innerHTML = showingPdf
+    ? `This is the <b>published paper</b> — the source you score against. Open it full-size via <b>Open published paper (DOI)</b> above to check figures, tables, or any number you're unsure of.`
+    : `This is the tool's <b>extracted-text copy</b> — a fast reference produced by the pipeline, so it can be degraded (dropped abstract, mangled tables) and may hide pipeline errors. Your authority is the <b>published paper (DOI)</b> — verify against it.`; }
+}
+document.getElementById('togglePaper').onclick=()=>renderPaper(!showingPdf);
+
+document.getElementById('addClaim').onclick=()=>{
+  const text=prompt('Quote or describe the missed claim (e.g. an unanchored statistic or a superlative):'); if(!text)return;
+  const n=document.querySelectorAll('.claim').length+1;
+  document.getElementById('claims').appendChild(claimCard({id:`x${n}`,text,anchor:'',locator:''},true));
+};
+
+document.getElementById('submit').onclick=async()=>{
+  const incomplete=[...document.querySelectorAll('.claim')].filter(el=>[...el.querySelectorAll('.chip')].some(c=>c.dataset.state==='none'));
+  if(incomplete.length){
+    document.getElementById('msg').textContent=`⚠ ${incomplete.length} claim(s) not fully scored — set every chip to ✓ / ✗ / NA before saving.`;
+    incomplete[0].scrollIntoView({behavior:'smooth',block:'center'});
+    return;
+  }
+  const minutes=((Date.now()-started)/60000).toFixed(1);
+  const rows=[];
+  for(const el of document.querySelectorAll('.claim')){
+    const row={page:TASK.page, claim_id:el.dataset.cid, rater:TASK.rater, fabrication:'', minutes:'', notes:el.querySelector('.note').value.trim()};
+    let anyFail=false;
+    el.querySelectorAll('.chip').forEach(c=>{ row[c.dataset.check]=c.dataset.state; if(c.dataset.state==='0')anyFail=true; });
+    row.severity = anyFail ? el.querySelector('.sevsel').value : 'none';
+    rows.push(row);
+  }
+  rows.push({page:TASK.page, claim_id:'__page__', rater:TASK.rater,
+    quote_ok:'', number_ok:'', direction_ok:'', scope_ok:'',
+    fabrication:document.getElementById('fab').value, severity:'',
+    minutes, notes:document.getElementById('fabNotes').value.trim()});
+  const msg=document.getElementById('msg'); msg.textContent='saving…';
+  const res=await (await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows})})).json();
+  if(res.ok){
+    let s=`✓ saved ${res.rows} rows (${minutes} min)`;
+    if(res.sync) s+=` · ${res.sync.message}`;
+    msg.textContent=s+' — loading next…'; window.scrollTo(0,0);
+    // linger a moment longer if a push failed, so the warning is seen
+    setTimeout(load, (res.sync && res.sync.committed && !res.sync.pushed) ? 1800 : 700);
+  } else { msg.textContent=`error: ${res.error}`; }
+};
+
+// hover help: per-chip / severity docs shown as a styled popup (fixed-positioned → never clipped by the pane)
+(function(){
+  const tip=document.createElement('div'); tip.id='tip'; document.body.appendChild(tip);
+  const place=el=>{ tip.textContent=el.dataset.tip; tip.style.display='block';
+    const r=el.getBoundingClientRect(), tw=tip.offsetWidth, th=tip.offsetHeight;
+    const left=Math.max(8, Math.min(window.innerWidth-tw-8, r.left));
+    let top=r.top-th-8; if(top<8) top=r.bottom+8;
+    tip.style.left=left+'px'; tip.style.top=top+'px'; };
+  document.addEventListener('mouseover', e=>{ const el=e.target.closest('[data-tip]'); if(el&&el.dataset.tip) place(el); });
+  document.addEventListener('mouseout', e=>{ const el=e.target.closest('[data-tip]'); if(!el) return; if(e.relatedTarget&&el.contains(e.relatedTarget)) return; tip.style.display='none'; });
+})();
+// resizable divider between the PDF (left) and the claims (right); width persists across refreshes
+(function(){
+  const dv=document.getElementById('divider'), paper=document.getElementById('paper'), wrap=document.querySelector('.wrap');
+  const KEY='audit-paper-w';
+  const apply=w=>{ const max=wrap.getBoundingClientRect().width-260; w=Math.max(260,Math.min(max>260?max:9999,w)); paper.style.width=w+'px'; };
+  const saved=parseFloat(localStorage.getItem(KEY)); if(saved>0) apply(saved);
+  let dragging=false;
+  dv.addEventListener('mousedown', e=>{ dragging=true; document.body.classList.add('dragging'); e.preventDefault(); });
+  window.addEventListener('mousemove', e=>{ if(dragging) apply(e.clientX-wrap.getBoundingClientRect().left); });
+  window.addEventListener('mouseup', ()=>{ if(!dragging) return; dragging=false; document.body.classList.remove('dragging'); localStorage.setItem(KEY, parseFloat(paper.style.width)||''); });
+  dv.addEventListener('dblclick', ()=>{ paper.style.width='46%'; localStorage.removeItem(KEY); });
+})();
+load();
+</script>
+</body>
+</html>

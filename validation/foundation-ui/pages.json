@@ -1,0 +1,16 @@
+{
+  "_comment": "Concept/method pages a foundation paper can map to. REPLACE these with your field's pages during bootstrap. foundation-ui shows 'pages' in the curation dropdown; scripts/foundation-finder.py uses 'hints' (page -> title keywords) to pre-suggest a page. Both read this one file so they stay in sync.",
+  "pages": [
+    "Concept",
+    "Method",
+    "Dataset/Benchmark",
+    "Review/Synthesis",
+    "Application/Context"
+  ],
+  "hints": {
+    "Review/Synthesis": ["review", "survey", "tutorial", "meta-analysis", "systematic"],
+    "Dataset/Benchmark": ["dataset", "benchmark", "corpus"],
+    "Method": ["method", "algorithm", "model", "framework", "approach"],
+    "Concept": ["theory", "mechanism", "principle"]
+  }
+}

@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can we trust an LLM-built wiki of academic literature? — NCIL lab meeting</title>
+<style>
+  /* ---- NCIL palette (from validation/audit-ui) ------------------------------
+     navy #1D3557 · teal #457B9D · steel #768AA1 · powder #A8DADC · mint #F1FAEE
+     emphasis red #E63946 -------------------------------------------------------*/
+  :root{
+    --navy:#1D3557; --teal:#457B9D; --steel:#768AA1; --powder:#A8DADC;
+    --mint:#F1FAEE; --red:#E63946;
+    --mono:"SF Mono","JetBrains Mono","Fira Code",ui-monospace,Menlo,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+  }
+  html[data-theme="dark"]{
+    --bg1:#0e1b30; --bg2:#1D3557; --fg:#F1FAEE; --muted:#d6eaec;
+    --dim:#9ab4c4; --accent:#A8DADC; --accent2:#457B9D; --card:#24406833;
+    --line:#457B9D66; --emph:#ff7a7a; --numink:#0e1b30;
+  }
+  html[data-theme="light"]{
+    --bg1:#F1FAEE; --bg2:#e3eef3; --fg:#15263f; --muted:#2d4a6b;
+    --dim:#5a728c; --accent:#2f6388; --accent2:#1D3557; --card:#ffffff;
+    --line:#457B9D44; --emph:#d62828; --numink:#ffffff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{font-family:var(--sans);color:var(--fg);
+    background:radial-gradient(125% 125% at 82% -10%,var(--bg2),var(--bg1) 58%);overflow:hidden}
+  #bar{position:fixed;top:0;left:0;height:4px;background:linear-gradient(90deg,var(--teal),var(--powder));width:0;z-index:50;transition:width .3s}
+  #foot{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;
+        padding:.7rem 1.7rem;font:600 .85rem/1 var(--mono);color:var(--dim);letter-spacing:.04em;z-index:40}
+  #foot .hint{opacity:.75}
+  #foot kbd{font-family:var(--mono);border:1px solid var(--line);border-radius:4px;padding:.05em .35em;color:var(--muted)}
+
+  .deck{position:relative;height:100vh;width:100vw}
+  .slide{position:absolute;inset:0;display:none;flex-direction:column;justify-content:flex-start;
+         padding:7vh 6vw 12vh;opacity:0;transition:opacity .4s}
+  .slide.active{display:flex;opacity:1;animation:rise .5s cubic-bezier(.2,.7,.2,1)}
+  @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+
+  /* section header — prominent, never "metadata" */
+  .eyebrow{display:flex;align-items:center;gap:.85rem;margin-bottom:clamp(1.7rem,5vh,3.4rem);
+           font:800 clamp(1.05rem,1.85vw,1.5rem)/1 var(--mono);text-transform:uppercase;letter-spacing:.11em;color:var(--accent)}
+  .eyebrow .num{background:var(--accent);color:var(--numink);border-radius:9px;padding:.2em .58em;font-weight:800}
+
+  h1{font-size:clamp(2.6rem,6.3vw,5.3rem);line-height:1.02;font-weight:820;letter-spacing:-.025em}
+  h2.headline{font-size:clamp(2.2rem,5vw,4.2rem);line-height:1.06;font-weight:780;letter-spacing:-.02em;
+              margin-bottom:clamp(2rem,5.5vh,4rem)}
+  .lede{font-size:clamp(1.45rem,2.7vw,2.2rem);color:var(--muted);margin-top:1.6rem;line-height:1.4}
+  .body{font-size:clamp(1.5rem,2.7vw,2.2rem);line-height:1.5}
+  ul{list-style:none;display:flex;flex-direction:column;gap:clamp(1.1rem,3vh,2.1rem)}
+  li{position:relative;padding-left:2rem}
+  li::before{content:"▸";position:absolute;left:0;color:var(--accent);top:.02em}
+  .em{color:var(--emph);font-weight:750}
+  .key{color:var(--accent);font-weight:700}
+  .mono{font-family:var(--mono);font-size:.9em}
+  small,.sub{color:var(--dim)}
+  p.note{margin-top:clamp(1.4rem,3.5vh,2.6rem);font-size:clamp(1.3rem,2.3vw,1.85rem);line-height:1.45}
+
+  .cards{display:grid;gap:clamp(1.1rem,2.4vh,1.7rem)}
+  .cards.c2{grid-template-columns:1fr 1fr}.cards.c3{grid-template-columns:repeat(3,1fr)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(1.4rem,3vh,2.1rem) 1.7rem}
+  .card h3{font:760 clamp(1.45rem,2.3vw,2.05rem)/1.1 var(--sans);color:var(--fg);margin-bottom:.7rem;display:flex;align-items:center;gap:.55rem}
+  .card p{color:var(--muted);font-size:clamp(1.25rem,1.95vw,1.7rem);line-height:1.38}
+
+  .tag{font:800 .85rem/1 var(--mono);text-transform:uppercase;letter-spacing:.07em;color:var(--numink);
+       background:var(--powder);border-radius:8px;padding:.34em .62em}
+  html[data-theme="light"] .tag{color:#fff;background:var(--teal)}
+  .tag.red{background:var(--red);color:#fff}.tag.teal{background:var(--teal);color:#fff}
+
+  .stats{display:flex;gap:clamp(2rem,5vw,3.6rem);flex-wrap:wrap;margin-top:clamp(1.5rem,4vh,3rem)}
+  .stat .n{font:820 clamp(3rem,6.5vw,5.4rem)/1 var(--sans);color:var(--accent);letter-spacing:-.03em}
+  .stat .l{color:var(--muted);font-size:clamp(1.1rem,1.7vw,1.5rem);margin-top:.5rem;max-width:15ch}
+
+  /* full-process step flow */
+  .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(.8rem,1.8vh,1.4rem)}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:clamp(1rem,2.4vh,1.5rem) 1.2rem;display:flex;flex-direction:column;gap:.4rem}
+  .step .sn{font:800 clamp(1.15rem,1.8vw,1.6rem)/1 var(--mono);color:var(--accent)}
+  .step b{font-size:clamp(1.2rem,1.9vw,1.6rem)}
+  .step span{color:var(--dim);font-size:clamp(.98rem,1.35vw,1.2rem);line-height:1.3}
+  .step.hot{border-color:var(--teal);box-shadow:inset 0 5px 0 var(--teal)}
+
+  /* A/B lanes + worked example */
+  .lanes{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1.2rem,2.5vh,1.8rem)}
+  .lane{border:1px solid var(--line);border-radius:18px;padding:clamp(1.3rem,3vh,2rem) 1.7rem;background:var(--card)}
+  .lane.v{border-color:var(--teal)}.lane.u{border-color:var(--steel)}.lane.bad{border-color:var(--red)}
+  .lane h3{display:flex;align-items:center;gap:.55rem;margin-bottom:.9rem;font-size:clamp(1.5rem,2.4vw,2.05rem)}
+  .lane ul{gap:.65rem}.lane li{color:var(--muted);font-size:clamp(1.25rem,1.9vw,1.65rem)}
+  .dot{width:.9rem;height:.9rem;border-radius:50%;display:inline-block}
+  .dot.v{background:var(--teal)}.dot.u{background:var(--steel)}
+  .ex{display:flex;flex-direction:column;gap:clamp(.7rem,1.6vh,1.1rem)}
+  .exrow{display:flex;flex-direction:column;gap:.25rem}
+  .exlbl{font:800 .82rem/1 var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--dim)}
+  .exrow p{font-size:clamp(1.15rem,1.75vw,1.55rem);line-height:1.3}
+  .exrow.paper p{font-style:italic;color:var(--muted)}
+  .exrow.page p{color:var(--fg);font-weight:600}
+  .verdict{font-size:clamp(1.1rem,1.7vw,1.5rem);font-weight:700}
+
+  .chips{display:flex;gap:clamp(.7rem,1.5vw,1.1rem);flex-wrap:wrap;margin-top:clamp(1.4rem,3.5vh,2.4rem)}
+  .chip{border:2px solid var(--accent);color:var(--accent);border-radius:999px;padding:.6rem 1.35rem;
+        font:760 clamp(1.2rem,2vw,1.7rem)/1 var(--sans)}
+
+  /* roadmap */
+  .road{display:flex;gap:1.1rem;align-items:stretch;flex-wrap:wrap}
+  .stage{flex:1;min-width:12rem;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(1.2rem,2.8vh,1.8rem) 1.5rem}
+  .stage.now{border-color:var(--teal);box-shadow:inset 0 5px 0 var(--teal)}
+  .stage h3{font-size:clamp(1.35rem,2.2vw,1.85rem);margin-bottom:.5rem}
+  .stage p{color:var(--muted);font-size:clamp(1.1rem,1.7vw,1.5rem);line-height:1.35}
+  .spine{margin-top:1.3rem;text-align:center;font:760 clamp(1.15rem,1.8vw,1.55rem)/1.3 var(--sans);
+         color:var(--numink);background:var(--powder);border-radius:14px;padding:.9rem 1.1rem}
+  html[data-theme="light"] .spine{color:#fff;background:var(--teal)}
+
+  .brand{display:flex;gap:.6rem;margin-bottom:clamp(1.8rem,5vh,3rem)}
+  .brand i{width:1.05rem;height:1.05rem;border-radius:50%}
+  .meta{margin-top:clamp(2rem,5vh,3.2rem);color:var(--muted);font-size:clamp(1.25rem,2.1vw,1.7rem);line-height:1.55}
+  .meta .who{color:var(--fg);font-weight:780}
+  .wave{position:absolute;left:0;right:0;bottom:11vh;height:140px;opacity:.5;pointer-events:none;overflow:hidden}
+  .wave svg{width:200%;height:100%;animation:wslide 9s linear infinite}
+  @keyframes wslide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+
+  #notes{position:fixed;left:0;right:0;bottom:0;max-height:40vh;overflow:auto;display:none;
+         background:#081120f5;border-top:3px solid var(--teal);color:var(--mint);
+         padding:1.1rem 1.7rem 1.5rem;font-size:1.2rem;line-height:1.5;z-index:45}
+  body.notes #notes{display:block}
+  #notes b{color:var(--powder);font-family:var(--mono);font-size:.85rem;letter-spacing:.1em;text-transform:uppercase}
+  .nav{position:fixed;right:1.2rem;bottom:3rem;display:flex;gap:.45rem;z-index:46}
+  .nav button{font-family:var(--mono);background:var(--card);color:var(--muted);border:1px solid var(--line);
+              border-radius:9px;width:2.5rem;height:2.5rem;cursor:pointer;font-size:1.2rem}
+  .nav button:hover{color:var(--fg);border-color:var(--accent)}
+  @media (max-width:900px){.cards.c3,.cards.c2,.lanes,.steps{grid-template-columns:1fr 1fr}.road{flex-direction:column}}
+  @media (max-width:620px){.cards.c3,.cards.c2,.lanes,.steps{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+
+<div class="deck" id="deck">
+
+  <!-- 1 — TITLE -->
+  <section class="slide" data-notes="~20 min talk, ~40 min discussion — and expect it to break out on specific slides, that's fine. Frame: we built the wiki machine; today, the obvious scientific question — is it actually right? Hold while people settle.">
+    <div class="brand"><i style="background:var(--navy)"></i><i style="background:var(--teal)"></i><i style="background:var(--steel)"></i><i style="background:var(--powder)"></i><i style="background:var(--mint)"></i></div>
+    <div class="eyebrow" data-label="NCIL · 17 June 2026"></div>
+    <h1>Can we trust an LLM-built wiki<br>of academic literature?</h1>
+    <p class="lede">A blinded human audit of <span class="key">extraction fidelity</span> — measuring, and trying to reduce, the errors an AI makes reading the literature for us.</p>
+    <div class="meta"><span class="who">Aaron J. Newman</span><br><span class="sub">academic-llm-wiki · SSVEP extraction-fidelity study · pre-registration in progress</span></div>
+    <div class="wave" aria-hidden="true">
+      <svg viewBox="0 0 1200 140" preserveAspectRatio="none"><path d="M0,70 C60,14 120,126 180,70 S300,14 360,70 480,126 540,70 660,14 720,70 840,126 900,70 1020,14 1080,70 1200,126 1200,70" fill="none" stroke="var(--teal)" stroke-width="3"/><path d="M0,70 C60,14 120,126 180,70 S300,14 360,70 480,126 540,70 660,14 720,70 840,126 900,70 1020,14 1080,70 1200,126 1200,70" transform="translate(1200,0)" fill="none" stroke="var(--teal)" stroke-width="3"/></svg>
+    </div>
+  </section>
+
+  <!-- 2 — WHERE WE LEFT OFF -->
+  <section class="slide" data-notes="Bridge from the last two meetings (the wiki-building / pilot). Name the elephant: hallucination. Every AI-literature demo hits it. Until now it's been an assumption; today we measure it. ~1 min.">
+    <div class="eyebrow" data-label="Where we left off"></div>
+    <h2 class="headline">You've seen the machine.<br>Does it tell the truth?</h2>
+    <div class="body wide"><ul>
+      <li>Last meetings: building <span class="key">LLM-wikis</span> — one page per paper, Claude as librarian, anchored claims, cross-links.</li>
+      <li>The elephant in every AI demo: <span class="em">hallucination</span> — the model confidently stating things the paper never said.</li>
+      <li>So far "it's faithful" has been an <span class="key">assumption</span> — tested only casually, at real <span class="em">risk of confirmation bias</span>. This study makes it a <span class="key">measured number</span>.</li>
+    </ul></div>
+  </section>
+
+  <!-- 3 — THE PROBLEM -->
+  <section class="slide" data-notes="The motivation, concretely. These are what hallucination looks like in literature work. The trap: the output READS right, so the error is invisible to a busy reader. ~1.5 min.">
+    <div class="eyebrow" data-label="The problem"></div>
+    <h2 class="headline">LLMs are fluent — but unreliable — narrators</h2>
+    <div class="cards c2">
+      <div class="card"><h3>What goes wrong</h3><p>Reports a number the paper doesn't contain · reverses an effect's direction · overstates how broadly a finding applies · invents a citation.</p></div>
+      <div class="card"><h3>Why it's dangerous</h3><p>The output <span class="em">reads plausibly</span> — so the error is invisible, then propagates silently into designs, manuscripts, and what students learn.</p></div>
+    </div>
+    <p class="note"><span class="key">Extraction errors</span> = points where the AI's page doesn't faithfully represent its source paper.</p>
+  </section>
+
+  <!-- 4 — WHY IT MATTERS -->
+  <section class="slide" data-notes="Stakes, ordered by cost. Design errors waste months of data collection. Reputation: expert reviewers catch a misattributed claim — in public. Student errors become a foundation and surface years later. ~1 min.">
+    <div class="eyebrow" data-label="Why it bites here"></div>
+    <h2 class="headline">Where a silent error actually costs you</h2>
+    <div class="cards c3">
+      <div class="card"><h3>Experiment design</h3><p>A misread parameter or effect direction → a flawed study and <span class="em">months/years</span> of wasted collection.</p></div>
+      <div class="card"><h3>Reputation</h3><p>Manuscript/grant reviewers are topic experts — a misattributed claim is caught, <span class="em">in public</span>.</p></div>
+      <div class="card"><h3>Student orientation</h3><p>A wrong claim quietly becomes a student's <span class="em">foundational</span> understanding.</p></div>
+    </div>
+  </section>
+
+  <!-- 5 — THE SAFEGUARDS -->
+  <section class="slide" data-notes="The tool already ships two defenses. (1) Quote anchors: every statistic carries a verbatim quote + locator. (2) Second-pass verification: a SEPARATE LLM reads the paper independently and re-extracts; mismatches reconciled. Nobody has measured whether they work — that's the study. ~1.5 min.">
+    <div class="eyebrow" data-label="Two built-in safeguards"></div>
+    <h2 class="headline">Two defenses — but do they actually work?</h2>
+    <div class="cards c2">
+      <div class="card"><h3><span class="tag teal">1</span> Quote anchors</h3><p>Every statistic carries a <span class="key">verbatim quote</span> + locator. Any number is checkable without re-reading the paper.</p></div>
+      <div class="card"><h3><span class="tag teal">2</span> Second-pass verification</h3><p>A <span class="key">distinct LLM reads the paper independently of the first</span>, re-extracts the key values, and any mismatch is reconciled before the page is finalized.</p></div>
+    </div>
+    <p class="note"><span class="em">Whether these reduce errors is the open question this study answers.</span></p>
+  </section>
+
+  <!-- 6 — THE TWO QUESTIONS -->
+  <section class="slide" data-notes="The two questions everything serves. Q1 descriptive: the error rate. Q2 causal: does the second pass reduce it? Explain the unit: each reported statistic and each design-critical method parameter is one 'claim' — that's why a page has ~10–20. ~1 min.">
+    <div class="eyebrow" data-label="The two questions"></div>
+    <h2 class="headline">One descriptive question, one causal</h2>
+    <div class="cards c2">
+      <div class="card"><h3><span class="tag">Q1</span> How often is it wrong?</h3><p>The <span class="key">extraction error rate</span> — the share of claims that don't match the source — with a confidence interval.</p></div>
+      <div class="card"><h3><span class="tag red">Q2</span> Does verification help?</h3><p>Do <span class="key">second-pass</span> pages have a <span class="em">lower</span> error rate than pages with only automated checks? A randomized test.</p></div>
+    </div>
+    <p class="note">The unit is the <span class="key">claim</span> — each reported statistic and each design-critical method parameter is one. That's why a page carries <span class="key">~10–20</span>.</p>
+  </section>
+
+  <!-- 7 — THE WORKFLOW (steps in order) -->
+  <section class="slide" data-notes="Orient everyone to the whole pipeline, in the order it actually happens — starting with the frozen search plan. The experiment lives in steps 5–6: we randomize the safeguard, then humans measure the result. The next slides walk these steps in order. Define the two routes below. ~1.5 min.">
+    <div class="eyebrow" data-label="How a paper becomes audited data"></div>
+    <h2 class="headline">Eight steps, in the order they happen</h2>
+    <div class="steps">
+      <div class="step"><span class="sn">1</span><b>Search plan</b><span>frozen before any query</span></div>
+      <div class="step"><span class="sn">2</span><b>Search</b><span>documented queries</span></div>
+      <div class="step"><span class="sn">3</span><b>Screen</b><span>select papers to ingest</span></div>
+      <div class="step"><span class="sn">4</span><b>Ingest</b><span>build page + quote anchors</span></div>
+      <div class="step hot"><span class="sn">5</span><b>Verify</b><span>random arm: V or U</span></div>
+      <div class="step hot"><span class="sn">6</span><b>Audit</b><span>2 humans × 4 checks</span></div>
+      <div class="step"><span class="sn">7</span><b>Adjudicate</b><span>resolve ties, blind</span></div>
+      <div class="step"><span class="sn">8</span><b>Analyze</b><span>Q1 · Q2 · κ</span></div>
+    </div>
+    <p class="note"><span class="key">Structural QA</span> = automated checks (every stat has a quote, fields present, links resolve). <span class="key">Second-pass verification</span> = a distinct LLM re-extracts and reconciles. <span class="em">Steps 5–6 are the experiment.</span></p>
+  </section>
+
+  <!-- 8 — SELECTION -->
+  <section class="slide" data-notes="Step 3, the first place trust can fail — selection. Fidelity asks 'is what's in the wiki faithful?'; selection asks 'did the AI silently drop relevant papers?'. DECISION POINT: the corpus & search-scope boundaries are frozen before the first query — lab input welcome. Module B measures the AI's screening recall against humans. ~1.5 min.">
+    <div class="eyebrow" data-label="Step 3 · what gets in"></div>
+    <h2 class="headline">First: what's selected — and what's left out?</h2>
+    <div class="cards c2">
+      <div class="card"><h3>Frozen search scope</h3><p>A <span class="key">documented</span> search — queries, inclusion/exclusion — frozen before the first query (a rapid review, not a systematic one). <span class="sub">Boundaries: worth lab input.</span></p></div>
+      <div class="card"><h3>Module B — screening recall</h3><p>~100 abstracts re-screened <span class="key">blind to the AI</span>, by someone other than the builder (<span class="key">Colin</span>, not the PI) → did its triage silently drop null results or contrarian work?</p></div>
+    </div>
+    <p class="note">Two failure modes, two checks: <span class="key">selection</span> (what isn't in it) and <span class="key">fidelity</span> (whether what's in it is right).</p>
+  </section>
+
+  <!-- 9 — INGEST & THE TWO ARMS -->
+  <section class="slide" data-notes="Steps 4–5, the manipulation. Each page is built once with anchors, then randomly assigned to one of two finishing routes. Two points: (1) the second pass is a DIFFERENT PROVIDER (strongest decorrelation) — which specific model is still to fix. (2) flag-not-delete — it corrects/flags values but adds or removes no claims, so both arms keep the same claim set and the rate comparison is like-for-like (this answers Colin's worry that a purging second pass would shrink V's denominator). ~1.5 min.">
+    <div class="eyebrow" data-label="Steps 4–5 · the manipulation"></div>
+    <h2 class="headline">One page, then one of two finishing routes</h2>
+    <p class="body">Every page shares the same base — <span class="key">draft · quote anchors · automated structural QA</span>. Exactly one thing differs:</p>
+    <div class="lanes" style="margin-top:clamp(1.3rem,3.2vh,2.2rem)">
+      <div class="lane v"><h3><span class="dot v"></span> Arm V — verified</h3><ul>
+        <li><span class="key">+ a second pass:</span> a distinct LLM re-reads the paper (never the draft) and re-extracts the key values</li>
+        <li>diff → reconcile against the paper → finalize</li>
+        <li><span class="key">corrects or flags values</span> — adds/removes no claims</li>
+      </ul></div>
+      <div class="lane u"><h3><span class="dot u"></span> Arm U — unverified</h3><ul>
+        <li><span class="key">stops at the base</span> — no second reading of the content</li>
+        <li>same anchors &amp; structural QA as Arm V</li>
+      </ul></div>
+    </div>
+    <p class="note"><span class="sub">Same model &amp; prompt otherwise; the checker is a <span class="key">different provider</span> (which model is still to fix). It <span class="key">corrects values but keeps the same claims</span>, so the arms compare <span class="em">like-for-like</span> — not a thinner V against a fuller U.</span></p>
+  </section>
+
+  <!-- 10 — THE AUDIT -->
+  <section class="slide" data-notes="Step 6, the measurement. Two trained raters (MB, SG) each open the PUBLISHED paper and score every claim on four checks. Blind to arm and to each other. Disagreements → Colin (co-author, not the builder), also blind to arm. ~1.5 min.">
+    <div class="eyebrow" data-label="Step 6 · the measurement"></div>
+    <h2 class="headline">Two humans score every claim<br>against the source paper</h2>
+    <div class="chips">
+      <span class="chip">quote verbatim?</span>
+      <span class="chip">numbers match?</span>
+      <span class="chip">direction right?</span>
+      <span class="chip">scope not over-broad?</span>
+    </div>
+    <div class="cards c3" style="margin-top:clamp(1.5rem,3.5vh,2.6rem)">
+      <div class="card"><h3>+ Severity</h3><p>critical (misleads a reader) vs minor (imprecise).</p></div>
+      <div class="card"><h3>+ Fabrication sweep</h3><p>page-level: anything invented with no source at all.</p></div>
+      <div class="card"><h3>Blind &amp; adjudicated</h3><p>blind to arm &amp; to each other; ties → Colin, blind to arm.</p></div>
+    </div>
+    <p class="note"><span class="sub">This full dual-human audit is the study's <span class="key">measurement</span> — not the production workflow. In production, humans aren't in the loop on every page: verification runs automatically, and a human is pulled in by an <span class="key">objective trigger</span> — a sampled audit, an uncertainty flag, or signing off a page you're about to rely on.</span></p>
+  </section>
+
+  <!-- 11 — WHAT COUNTS AS AN ERROR (worked example) -->
+  <section class="slide" data-notes="Make it concrete with a real example shape. Left: paper quote, the page's faithful rendition, all checks pass. Right: the SAME kind of claim, but the page says 'tripled / largest ever' when the paper says '~30%' — number and scope fail → critical. The point: both pages read fine; only opening the paper separates them. This is where the 'what counts as critical?' discussion lives. ~2 min.">
+    <div class="eyebrow" data-label="What counts as an error"></div>
+    <h2 class="headline">Both read fine. Only the paper tells them apart.</h2>
+    <div class="lanes">
+      <div class="lane v"><h3><span class="dot v"></span> Faithful</h3>
+        <div class="ex">
+          <div class="exrow paper"><span class="exlbl">Paper says</span><p>"amplitude was significantly greater for attended gratings (n = 24)"</p></div>
+          <div class="exrow page"><span class="exlbl">Page says</span><p>"SSVEP amplitude was larger for attended than unattended (N = 24)"</p></div>
+          <div class="exrow"><span class="exlbl">Checks</span><p class="verdict" style="color:var(--accent)">quote ✓ · number ✓ · direction ✓ · scope ✓ → none</p></div>
+        </div>
+      </div>
+      <div class="lane bad"><h3 style="color:var(--emph)">✗ Critical</h3>
+        <div class="ex">
+          <div class="exrow paper"><span class="exlbl">Paper says</span><p>"attended responses were ~30% larger than unattended"</p></div>
+          <div class="exrow page"><span class="exlbl">Page says</span><p>"attention tripled the response — the largest modulation ever reported"</p></div>
+          <div class="exrow"><span class="exlbl">Checks</span><p class="verdict"><span class="em">number ✗</span> (30% → "tripled") · <span class="em">scope ✗</span> (superlative) · direction ✓ → critical</p></div>
+        </div>
+      </div>
+    </div>
+    <p class="note"><span class="sub"><span class="key">Any</span> failed check makes a claim an error — that binary rate is the <span class="key">primary</span> measure. <span class="key">Critical</span> vs minor is a severity flag on top (a <span class="em">secondary</span> contrast, H2b).</span></p>
+  </section>
+
+  <!-- 12 — BLINDING (functional) -->
+  <section class="slide" data-notes="Functional, not mechanical. The risk: if a rater could tell a page got the second pass, they might unconsciously grade it easier — and the V-vs-U comparison is worthless. So every page looks identical to an auditor; which arm it's in is sealed and never visible while scoring; and it's enforced automatically — the system refuses to hand over any page that could give it away, so it never relies on someone remembering. (Can show the gate live if asked.) ~1.5 min.">
+    <div class="eyebrow" data-label="Keeping the comparison honest"></div>
+    <h2 class="headline">Blinding: auditors can't tell which pages were verified</h2>
+    <div class="body wide"><ul>
+      <li><span class="key">The risk:</span> if a rater sensed a page was "verified" (by LLM2), they might grade it easier — and the V-vs-U comparison collapses.</li>
+      <li><span class="key">So they can't:</span> every page looks identical, and which arm it's in is sealed away and never visible while scoring.</li>
+      <li><span class="key">Why it's robust:</span> it's <span class="em">enforced automatically</span> — a page that could reveal its arm simply never reaches an auditor. No one has to remember.</li>
+    </ul></div>
+  </section>
+
+  <!-- 13 — ANALYSIS -->
+  <section class="slide" data-notes="Step 8. Pre-registered — frozen before any data, so it can't be tuned to the result. Q1: error rate + Wilson CIs, clustered by page. Q2: risk difference & ratio. κ + AC1: the human ceiling. DECISION POINT: register the page-clustered logistic regression as the *primary* Q2 model, or the simpler risk-difference — protocol & code currently disagree; a stats call to settle. ~1.5 min.">
+    <div class="eyebrow" data-label="Step 8 · the analysis"></div>
+    <h2 class="headline">Pre-registered before any data exist</h2>
+    <div class="cards c3">
+      <div class="card"><h3><span class="tag">Q1</span> Error rate</h3><p>the <span class="key">binary</span> claim-error rate (primary) + critical rate, <span class="key">Wilson 95% CIs</span>, clustered by page.</p></div>
+      <div class="card"><h3><span class="tag red">Q2</span> Arm contrast</h3><p>risk <span class="key">difference</span> &amp; <span class="key">ratio</span> on the binary rate; a <span class="key">secondary</span> contrast on critical errors (H2b). <span class="sub">Primary model TBD: clustered GLM vs risk-diff.</span></p></div>
+      <div class="card"><h3><span class="tag teal">κ</span> Human ceiling</h3><p>Cohen's κ + Gwet's AC1 — how much weight the numbers can bear.</p></div>
+    </div>
+    <p class="note"><span class="sub">Freezing the analysis code before data is what guarantees the result wasn't tuned to it.</span></p>
+  </section>
+
+  <!-- 14 — POWER -->
+  <section class="slide" data-notes="Be upfront — framed right it's a strength. Q2's power depends on the true rate we don't yet know: ~15% is detectable here; ~5% needs ~900 claims/arm. So Q1 (the rate) is the primary, well-powered result; Q2 is a first estimate; a LOW rate is itself a win. And power is capped by one thing — audit hours — which sets up the ask. ~1.5 min.">
+    <div class="eyebrow" data-label="Being honest about power"></div>
+    <h2 class="headline">Q1 is the headline; Q2 is a first estimate</h2>
+    <div class="body wide"><ul>
+      <li>Q2's power depends on the <span class="key">true error rate</span> — which we don't yet know.</li>
+      <li>~15% → detectable here. ~5% → needs ~900 claims/arm, <span class="em">more than one testbed</span>.</li>
+      <li>So <span class="key">Q1 (the rate) is primary &amp; well-powered</span>; Q2 is a pre-registered first estimate.</li>
+      <li>A <span class="key">low</span> rate is itself a win — and power is capped by one thing: <span class="em">audit hours</span>.</li>
+    </ul></div>
+  </section>
+
+  <!-- 15 — THE TESTBED (moved here) -->
+  <section class="slide" data-notes="NOW name the literature — after the methods. Why SSVEP: quantitative & mature (dense with checkable numbers), a wiki the lab needs anyway, domain expertise on the team. Scale: ~50 pages, full census — every page, both arms, two raters. The 50 is set by audit hours (ties to the ask). ~1.5 min.">
+    <div class="eyebrow" data-label="Our testbed"></div>
+    <h2 class="headline">SSVEP methodology —<br>a quantitative proving ground</h2>
+    <div class="body wide"><ul>
+      <li><span class="key">Quantitative &amp; mature</span> — dense with checkable facts: sample sizes, flicker frequencies, montages, statistics.</li>
+      <li>A wiki <span class="key">the lab needs anyway</span> — validation leaves behind a real instrument.</li>
+      <li>Domain expertise on the team to judge scope and over-claim.</li>
+    </ul></div>
+    <div class="stats">
+      <div class="stat"><div class="n">~50</div><div class="l">source pages, full census</div></div>
+      <div class="stat"><div class="n">~750</div><div class="l">claims · ~375 per arm</div></div>
+      <div class="stat"><div class="n">2×</div><div class="l">independently scored</div></div>
+    </div>
+    <p class="note"><span class="sub">A <span class="key">deliberate</span> quantitative choice for a first measurement — <span class="em">not</span> a claim the rate transfers to interpretive, hedged literatures. Those (e.g. reading development) are <span class="key">separate future testbeds</span>.</span></p>
+  </section>
+
+  <!-- 16 — PRODUCT + PROGRAM -->
+  <section class="slide" data-notes="Our settled approach (not a question). Two things, split: the TEMPLATE is a product (versioned, shared); the STUDIES are research using it. The program is incremental: build a wiki, run a study, publish — then the next wiki + study. The field moves fast; we ship in increments and pool across studies later. ~1.5 min.">
+    <div class="eyebrow" data-label="The bigger picture"></div>
+    <h2 class="headline">One product, an incremental program</h2>
+    <div class="road">
+      <div class="stage now"><h3>SSVEP <span class="tag teal">now</span></h3><p>build wiki → run study → <span class="key">paper 1</span></p></div>
+      <div class="stage"><h3>Reading dev</h3><p>new wiki → new study → <span class="key">paper 2</span></p></div>
+      <div class="stage"><h3>…next</h3><p>another literature → study → paper</p></div>
+    </div>
+    <div class="spine">spine: the <b>academic-llm-wiki template</b> — one evolving product, versioned &amp; shared</div>
+    <p class="note"><span class="sub">Split the product from the research · each study its own pre-registration · <span class="key">publish incrementally</span>, pool across studies later.</span></p>
+  </section>
+
+  <!-- 17 — PLAN & LOGISTICS -->
+  <section class="slide" data-notes="The practical plan. 8 weeks, Jul–Aug. Team & roles. The binding constraint is human audit hours — it caps the wiki's size. Deliverables: the wiki (a lab asset), dataset + code, paper 1, defect list → template v0.4. ~1 min.">
+    <div class="eyebrow" data-label="The plan"></div>
+    <h2 class="headline">Eight weeks, summer 2026</h2>
+    <div class="cards c2">
+      <div class="card"><h3>Team &amp; roles</h3><p><span class="key">MB · SG</span> paid raters · <span class="key">Colin</span> adjudicator · domain + screening help · <span class="key">PI</span> builder/analyst.</p></div>
+      <div class="card"><h3>The binding constraint</h3><p>It's all <span class="em">human audit hours</span>: ~200–250 h for a 50-page dual-coded census. That's what caps the wiki's size.</p></div>
+    </div>
+    <div class="cards c2" style="margin-top:clamp(1.1rem,2.4vh,1.7rem)">
+      <div class="card"><h3>Timeline</h3><p>Wk 1 calibrate + freeze + OSF · Wk 2–6 build + audit · Wk 7 adjudicate · Wk 8 analyze.</p></div>
+      <div class="card"><h3>Deliverables</h3><p>SSVEP wiki (lab asset) · dataset + code · paper 1 · template v0.4 defect list.</p></div>
+    </div>
+  </section>
+
+  <!-- 18 — GET INVOLVED -->
+  <section class="slide" data-notes="The ask. Audit hours are the bottleneck, so more hands buy a bigger, better-powered study. The deal: audit papers against their sources → co-authorship + training in critical appraisal. And it points to a model for future wikis: a larger team each doing fewer papers, still TWO independent humans per paper. I want real commitment — so the ask is 'talk to me', not 'grab papers'. ~1.5 min, then open the floor.">
+    <div class="eyebrow" data-label="Get involved"></div>
+    <h2 class="headline">Want in? Authorship for audit hours.</h2>
+    <div class="cards c2">
+      <div class="card"><h3>Help this study</h3><p>More auditors → a <span class="key">bigger wiki</span> and more claims → more power. The deal: audit papers on the rubric → <span class="key">co-authorship</span> + training in critical appraisal.</p></div>
+      <div class="card"><h3>A model for the next ones</h3><p><span class="key">Many hands, fewer papers each</span> — still <span class="em">two independent humans per paper</span> — so we scale without burning out a pair.</p></div>
+    </div>
+    <p class="note"><span class="em">If you want in, talk to me.</span> Even a modest, committed share of the audit moves the study.</p>
+  </section>
+
+  <!-- 19 — CLOSING -->
+  <section class="slide" data-notes="Open the floor. The protocol was circulated for detail; this was the map. Invite the hard questions. ~40 min discussion follows.">
+    <div class="brand"><i style="background:var(--navy)"></i><i style="background:var(--teal)"></i><i style="background:var(--steel)"></i><i style="background:var(--powder)"></i><i style="background:var(--mint)"></i></div>
+    <div class="eyebrow" data-label="Discussion"></div>
+    <h1>Where could this break?</h1>
+    <p class="lede">Turning "the wiki is accurate" from an assumption into a measured, pre-registered property.</p>
+    <p class="meta"><span class="sub">Full protocol circulated separately · <span class="mono">academic-llm-wiki</span> · NCIL</span></p>
+  </section>
+
+</div>
+
+<div id="notes"></div>
+<div class="nav"><button id="prev" title="Previous (←)">‹</button><button id="next" title="Next (→)">›</button></div>
+<div id="foot">
+  <span>NCIL · Extraction-fidelity audit</span>
+  <span class="hint"><kbd>←</kbd> <kbd>→</kbd> navigate · <kbd>S</kbd> notes · <kbd>T</kbd> theme · <kbd>F</kbd> full</span>
+  <span id="count">1 / 19</span>
+</div>
+
+<script>
+(function(){
+  const slides=[...document.querySelectorAll('.slide')];
+  const bar=document.getElementById('bar'), count=document.getElementById('count'), notes=document.getElementById('notes');
+  // auto-number section headers so they ALWAYS match the footer slide number
+  slides.forEach((s,k)=>{
+    const eb=s.querySelector('.eyebrow');
+    if(eb){const l=eb.dataset.label||'';
+      eb.innerHTML='<span class="num">'+String(k+1).padStart(2,'0')+'</span>'+(l?' · '+l:'');}
+  });
+  let i=0;
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n));
+    slides.forEach((s,k)=>s.classList.toggle('active',k===i));
+    bar.style.width=(i/(slides.length-1)*100)+'%';
+    count.textContent=(i+1)+' / '+slides.length;
+    notes.innerHTML='<b>Speaker note · slide '+(i+1)+' / '+slides.length+'</b><br>'+(slides[i].getAttribute('data-notes')||'');
+    location.hash=i+1;
+  }
+  const next=()=>show(i+1), prev=()=>show(i-1);
+  document.addEventListener('keydown',e=>{
+    if(['ArrowRight','PageDown',' ','Spacebar'].includes(e.key)){e.preventDefault();next();}
+    else if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();prev();}
+    else if(e.key==='Home'){show(0);} else if(e.key==='End'){show(slides.length-1);}
+    else if(e.key==='s'||e.key==='S'){document.body.classList.toggle('notes');}
+    else if(e.key==='t'||e.key==='T'){const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'light':'dark';}
+    else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
+  });
+  document.getElementById('next').onclick=next;
+  document.getElementById('prev').onclick=prev;
+  let x0=null;
+  addEventListener('touchstart',e=>x0=e.touches[0].clientX,{passive:true});
+  addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>50)(dx<0?next:prev)();x0=null;});
+  show((parseInt(location.hash.replace('#',''))||1)-1);
+})();
+</script>
+</body>
+</html>

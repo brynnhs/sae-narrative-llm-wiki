@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# pre-commit — run the wiki's own gates before anything is recorded.
+#
+# WHY: every guardrail in this repo has, until now, depended on someone CHOOSING to run
+# `qa.sh`. That is the same stochastic dependency the checks were written to remove — a
+# gate nobody runs is a gate that does not exist. This removes the choice.
+#
+# Installed via `git config core.hooksPath .githooks`, so it is versioned and travels with
+# the repo rather than living in an untracked .git/hooks.
+#
+# Bypass with `git commit --no-verify` when you genuinely need to (e.g. committing a
+# work-in-progress fix to the checks themselves). Deliberate and visible, not accidental.
+set -u
+ROOT="$(git rev-parse --show-toplevel)"
+echo "pre-commit: running scripts/qa.sh …"
+if ! bash "$ROOT/scripts/qa.sh" >/tmp/qa-precommit.log 2>&1; then
+  echo
+  echo "  ✗ QA FAILED — commit blocked. Errors:"
+  grep -E "^  ERROR|^- \`|QA: |scope-check:|selfcheck:|rule-inventory:" /tmp/qa-precommit.log \
+    | grep -vE "0 error" | head -25 | sed 's/^/      /'
+  echo
+  echo "  Full log: /tmp/qa-precommit.log"
+  echo "  Fix, or bypass deliberately with: git commit --no-verify"
+  exit 1
+fi
+echo "pre-commit: QA clean."
+exit 0

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>foundation-ui — curate the spine</title>
+<style>
+  :root { --bg:#0f1115; --card:#1a1e26; --ink:#e7e9ee; --mut:#9aa3b2; --line:#2a2f3a;
+          --green:#4cae7a; --red:#e05a5a; --blue:#5b9bd5; --gold:#e8a33d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif; }
+  header { padding:13px 22px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  h1 { margin:0; font-size:16px; } h2 { font-size:12px; color:var(--mut); margin:20px 0 6px; text-transform:uppercase; letter-spacing:.05em; }
+  h2.nopage { color:var(--gold); }
+  .wrap { max-width:1080px; margin:0 auto; padding:0 22px 90px; }
+  .meta { color:var(--mut); font-size:13px; }
+  .legend { color:var(--mut); font-size:12px; margin-top:5px; padding-top:5px; border-top:1px dashed var(--line); }
+  .legend b { color:var(--ink); font-weight:600; }
+  .row { display:flex; gap:11px; align-items:center; background:var(--card); border:1px solid var(--line);
+         border-left:3px solid var(--green); border-radius:9px; padding:8px 12px; margin:6px 0; }
+  .row.rej { border-left-color:var(--red); opacity:.5; }
+  .grow { flex:1; min-width:0; } .title { font-weight:600; } .title a { color:inherit; text-decoration:none; }
+  .row.rej .title { text-decoration:line-through; }
+  .sub { color:var(--mut); font-size:11.5px; word-break:break-all; } .reason { color:var(--mut); font-size:12px; font-style:italic; }
+  .btns { display:flex; flex-direction:column; gap:4px; }
+  .btns button { width:64px; font:inherit; font-weight:700; font-size:11px; border:1px solid var(--line); border-radius:6px; padding:4px 0; cursor:pointer; color:var(--mut); background:#222834; }
+  .kbtn.on { background:rgba(76,174,122,.18); color:var(--green); border-color:var(--green); }
+  .rbtn.on { background:rgba(224,90,90,.18); color:var(--red); border-color:var(--red); }
+  .btns button:not(.on):hover { border-color:var(--blue); color:var(--ink); }
+  select, input.note { font:inherit; color:var(--ink); background:#222834; border:1px solid var(--line); border-radius:6px; padding:5px 7px; }
+  select { max-width:200px; } input.note { width:150px; }
+  .star { color:var(--gold); } a.doi { color:var(--blue); }
+  #save { position:fixed; bottom:16px; right:18px; background:var(--green); color:#06120c; padding:7px 13px; border-radius:7px; font-weight:600; font-size:12px; opacity:0; transition:opacity .2s; }
+  #save.show { opacity:1; }
+</style>
+</head>
+<body>
+<header><div class="wrap" style="padding-bottom:0">
+  <h1>🏛️ Curate the foundation spine <span class="meta" style="font-weight:400">— keep / reject each, fix its page; aim for the seminal ~50–60</span></h1>
+  <div class="meta" id="counts" style="margin-top:6px">loading…</div>
+  <div class="legend"><span class="star">★</span> = an anchor paper (guaranteed-in) &nbsp;·&nbsp;
+    <b>votes</b> = seed papers connected to it (backward references + forward citers) &nbsp;·&nbsp;
+    <b>cites/yr</b> = age-normalized citation rate &nbsp;·&nbsp; <b>#</b> = co-citation rank</div>
+</div></header>
+<div class="wrap"><div id="list"></div></div>
+<div id="save">saved ✓</div>
+<script>
+let ITEMS=[], PAGES=[];
+const $ = s => document.querySelector(s);
+const esc = s => (s||"").replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function flash(){ const s=$("#save"); s.classList.add("show"); setTimeout(()=>s.classList.remove("show"),900); }
+const item = r => ITEMS.find(i=>i.rank===r);
+
+async function save(rank, patch){
+  Object.assign(item(rank), patch);
+  await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rank,...patch})});
+  flash();
+}
+function counts(){
+  const keep=ITEMS.filter(i=>i.human_decision==='keep').length;
+  const ov=ITEMS.filter(i=>i.human_decision!==i.firstpass).length;
+  const unp=ITEMS.filter(i=>i.human_decision==='keep' && !PAGES.includes(i.page)).length;
+  $("#counts").innerHTML = `<b>${keep}</b> keep / ${ITEMS.length} &nbsp;·&nbsp; ${ITEMS.length-keep} rejected &nbsp;·&nbsp; ${ov} changed from first pass`
+    + (unp?` &nbsp;·&nbsp; <span style="color:var(--gold)">⚠ ${unp} kept with no page</span>`:'');
+}
+function rowHtml(it){
+  const opts = `<option value=""${!PAGES.includes(it.page)?' selected':''}>— page —</option>`
+    + PAGES.map(p=>`<option ${p===it.page?'selected':''}>${esc(p)}</option>`).join("");
+  const kept = it.human_decision==='keep';
+  return `<div class="row ${kept?'keep':'rej'}">
+    <div class="btns">
+      <button class="kbtn ${kept?'on':''}" onclick="setDecision(${it.rank},'keep')">KEEP</button>
+      <button class="rbtn ${kept?'':'on'}" onclick="setDecision(${it.rank},'exclude')">REJECT</button>
+    </div>
+    <div class="grow">
+      <div class="title">${it.is_anchor==='Y'?'<span class=star>★</span> ':''}<a href="https://doi.org/${it.doi}" target="_blank" rel="noopener">${esc(it.title)}</a></div>
+      <div class="sub">#${it.rank} · ${it.year} · ${it.cites} cites · ${it.cites_per_yr}/yr · votes ${it.votes} · <a class="doi" href="https://doi.org/${it.doi}" target="_blank">${esc(it.doi)}</a></div>
+      <div class="reason">${esc(it.reason)}</div>
+    </div>
+    <select onchange="savePage(${it.rank},this.value)" title="concept/method page">${opts}</select>
+    <input class="note" placeholder="note…" value="${esc(it.note)}" onchange="save(${it.rank},{note:this.value})">
+  </div>`;
+}
+function render(){
+  counts();
+  let html="";
+  // grouped by page (kept + rejected stay in place); rejected shown greyed
+  for(const page of PAGES){
+    const rows = ITEMS.filter(i=>i.page===page).sort((a,b)=>a.rank-b.rank);
+    if(!rows.length) continue;
+    const k = rows.filter(r=>r.human_decision==='keep').length;
+    html += `<h2>${esc(page)} — ${k} keep${rows.length-k?` / ${rows.length-k} rej`:''}</h2>` + rows.map(rowHtml).join("");
+  }
+  const np = ITEMS.filter(i=>!PAGES.includes(i.page)).sort((a,b)=>a.rank-b.rank);
+  if(np.length){
+    const k = np.filter(r=>r.human_decision==='keep').length;
+    html += `<h2 class="nopage">No page assigned (first-pass rejects + anything you keep here, give it a page) — ${k} keep / ${np.length-k} rej</h2>` + np.map(rowHtml).join("");
+  }
+  $("#list").innerHTML = html;
+}
+async function setDecision(rank, decision){ await save(rank,{human_decision:decision}); render(); }
+async function savePage(rank, page){ await save(rank,{page}); render(); }
+async function load(){
+  const d = await (await fetch('/api/items')).json();
+  ITEMS=d.items; PAGES=d.pages; render();
+}
+load();
+</script>
+</body>
+</html>

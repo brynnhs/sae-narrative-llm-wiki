@@ -1,0 +1,26 @@
+# Optional Python dependencies — NOT needed for the core tooling.
+#
+# The CORE source-intake scripts are pure Python standard library and need
+# NOTHING installed:
+#   - source-intake.py     (take Web Clipper .md into raw/txt/ + manifest)
+#   - fetch-fulltext.py    (Unpaywall OA PDF retrieval)
+#   - check-fulltext.py    (flag partial/abstract-only source texts)
+#   - wikilib.py           (shared helpers)
+#   - retrieve-ui/server.py
+# Run those with a plain `python3` — do not install this file for them.
+#
+# This file is ONLY for the optional extra:
+#   - scripts/text-intake.py  → clean full-text extraction, best→fallback chain:
+#         trafilatura  (Tier 2: publisher HTML → markdown)
+#         marker-pdf   (Tier 3: local PDF → markdown; pulls a heavy ML stack:
+#                       torch, surya-ocr — install in its own env if it conflicts)
+#     Tier 1 (JATS XML → markdown) also needs `pandoc` on your PATH — that is a
+#     system binary, install it separately (e.g. `brew install pandoc`), not via pip.
+#   The retrieve-ui HTML-capture bookmarklet also uses trafilatura (imported
+#   lazily); install this file if you want that feature.
+#
+# Install (any Python >= 3.11), ideally in a dedicated virtualenv/conda env:
+#     pip install -r scripts/requirements-optional.txt
+
+trafilatura
+marker-pdf

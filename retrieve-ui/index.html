@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>retrieve-ui — full-text retrieval</title>
+<style>
+  :root { --bg:#0f1115; --card:#1a1e26; --ink:#e7e9ee; --mut:#9aa3b2; --line:#2a2f3a;
+          --orange:#e8a33d; --red:#e05a5a; --green:#4cae7a; --blue:#5b9bd5; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif; }
+  header { padding:14px 24px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  h1 { margin:0 0 10px; font-size:17px; } h2 { font-size:13px; color:var(--mut); margin:22px 0 8px; text-transform:uppercase; letter-spacing:.04em; }
+  .wrap { max-width:1040px; margin:0 auto; padding:0 24px 80px; }
+  .meters { display:flex; gap:24px; flex-wrap:wrap; align-items:center; }
+  .meter { min-width:230px; flex:1; }
+  .meter .lab { display:flex; justify-content:space-between; font-size:13px; margin-bottom:3px; }
+  .meter .lab b { font-variant-numeric:tabular-nums; }
+  .bar { height:12px; background:var(--card); border-radius:7px; overflow:hidden; }
+  .bar > span { display:block; height:100%; transition:width .35s; }
+  .bar.pdf > span { background:var(--blue); } .bar.txt > span { background:var(--green); }
+  .meta { color:var(--mut); font-size:13px; }
+  .row { display:flex; gap:12px; align-items:center; background:var(--card); border:1px solid var(--line);
+         border-radius:10px; padding:9px 13px; margin:7px 0; }
+  .grow { flex:1; min-width:0; } .title { font-weight:600; } .sub { color:var(--mut); font-size:12px; word-break:break-all; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:20px; white-space:nowrap; }
+  .b-orange { background:rgba(232,163,61,.15); color:var(--orange); } .b-red { background:rgba(224,90,90,.15); color:var(--red); }
+  .b-err { background:rgba(154,163,178,.15); color:var(--mut); } .b-ok { background:rgba(76,174,122,.15); color:var(--green); }
+  .chips { display:flex; gap:6px; } .chip { font-size:11px; padding:2px 7px; border-radius:6px; border:1px solid var(--line); color:var(--mut); }
+  .chip.on { color:var(--green); border-color:rgba(76,174,122,.5); background:rgba(76,174,122,.12); }
+  .chip.warn { color:var(--orange); border-color:rgba(232,163,61,.55); background:rgba(232,163,61,.12); }
+  button { font:inherit; border:1px solid var(--line); background:#222834; color:var(--ink); border-radius:8px; padding:6px 13px; cursor:pointer; }
+  button:hover { border-color:var(--blue); } button.primary { background:var(--blue); border-color:var(--blue); color:#0b0d10; font-weight:600; }
+  button.ghost { padding:6px 9px; color:var(--mut); }
+  a { color:var(--blue); }
+  .assign { color:var(--mut); font-size:12px; white-space:nowrap; }
+  select { font:inherit; color:var(--ink); background:#2a3340; border:1px solid var(--blue); border-radius:7px;
+    padding:6px 30px 6px 10px; max-width:360px; cursor:pointer; appearance:none; -webkit-appearance:none;
+    background-image: linear-gradient(45deg,transparent 50%,var(--ink) 50%), linear-gradient(135deg,var(--ink) 50%,transparent 50%);
+    background-position: calc(100% - 15px) 53%, calc(100% - 10px) 53%; background-size:5px 5px,5px 5px; background-repeat:no-repeat; }
+  select:hover { border-color:#8cc0f0; box-shadow:0 0 0 1px rgba(91,155,213,.4); }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--green); color:#06120c;
+           padding:10px 18px; border-radius:8px; font-weight:600; opacity:0; transition:opacity .2s; pointer-events:none; max-width:80vw; }
+  #toast.show { opacity:1; }
+  .dl { background:rgba(91,155,213,.08); border-color:var(--blue); }
+  details > summary { cursor:pointer; color:var(--mut); font-size:13px; margin-top:18px; }
+  .bmlink { display:inline-block; background:var(--blue); color:#0b0d10; font-weight:600;
+            padding:5px 12px; border-radius:8px; text-decoration:none; cursor:grab; }
+  .bmlink:hover { background:#8cc0f0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap" style="padding-bottom:0">
+    <h1>📥 Full-text retrieval <span class="meta" style="font-weight:400">— a PDF + a text clip for every paper</span></h1>
+    <div class="meters">
+      <div class="meter"><div class="lab"><span>📄 PDFs</span><b id="pdfn">–</b></div><div class="bar pdf"><span id="pdfbar"></span></div></div>
+      <div class="meter"><div class="lab"><span>📝 Source text</span><b id="txtn">–</b></div><div class="bar txt"><span id="txtbar"></span></div></div>
+      <div style="white-space:nowrap">
+        <button class="primary" onclick="intake()">⬇ intake clips</button>
+        <button onclick="regen()">↻ to-clip.md</button>
+      </div>
+    </div>
+    <div class="meta" id="sub" style="margin-top:8px"></div>
+  </div>
+</header>
+<div class="wrap">
+  <details id="bmwrap"><summary>📎 Capture bookmarklet — grab HTML full text the auto-tiers can't reach</summary>
+    <div class="meta" style="margin:10px 0; line-height:1.6">
+      <b>Drag this to your bookmarks bar:</b> &nbsp;
+      <a id="bm" class="bmlink" href="#" onclick="return false" draggable="true">📎 Capture to wiki</a>
+      <div style="margin-top:8px">
+        Use it for papers whose full text is in HTML behind a login or bot-check the automated tiers
+        can't pass. Workflow: click <b>Open →</b> here for the paper (so the tool knows which one), sign in /
+        load the article in your browser, then click the bookmarklet on that page. It sends the page's
+        <i>rendered, authenticated</i> DOM to this tool, which extracts clean text with trafilatura →
+        <code>raw/txt/&lt;stem&gt;.md</code>. Better than the Web Clipper, and it gets past paywalls your
+        session already cleared.
+        <br><span style="color:var(--orange)">Note:</span> the server must run under an env that has
+        <code>trafilatura</code> (see <code>scripts/requirements-optional.txt</code>); else
+        capture returns an error telling you so.
+      </div>
+    </div>
+  </details>
+  <div id="dl"></div>
+  <div id="list"></div>
+  <details id="donewrap"><summary></summary><div id="done"></div></details>
+</div>
+<div id="toast"></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => (s||"").replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const q = s => (s||"").replace(/'/g,"\\'");
+let TOASTED_AUTO = 0;
+function toast(m){ const t=$("#toast"); t.textContent=m; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),2600); }
+
+// Snapshot the Downloads-to-file tray before a re-render: which paper each
+// <select> is set to (keyed by filename, so picks survive), and whether one is
+// focused (dropdown open) so the poll loop can leave it alone.
+function captureDl(){
+  const out = {vals:{}, focused:null};
+  document.querySelectorAll('#dl select').forEach(s => {
+    const fn = s.dataset.filename; if(fn===undefined) return;
+    out.vals[fn] = s.value;
+    if(document.activeElement === s) out.focused = fn;
+  });
+  return out;
+}
+
+const GROUPS = {
+  "bot-blocked-oa": ['b-orange','🟠 OA · bot-blocked','🟠 Open-access but bot-blocked — a browser/clipper gets these'],
+  "not-oa":         ['b-red','🔴 not OA · library','🔴 Not open-access — needs library access'],
+  "error":          ['b-err','⚠️ lookup failed','⚠️ Lookup failed — find manually'],
+  "downloaded":     ['b-ok','✅ PDF auto','✅ PDF auto-downloaded — needs text clip'],
+};
+
+async function load(){
+  const d = await (await fetch('/api/state')).json();
+  const pct = n => d.total ? Math.round(100*n/d.total) : 0;
+  $("#pdfn").textContent = `${d.n_pdf} / ${d.total}`; $("#pdfbar").style.width = pct(d.n_pdf)+"%";
+  $("#txtn").textContent = `${d.n_txt} / ${d.total}`; $("#txtbar").style.width = pct(d.n_txt)+"%";
+  $("#sub").innerHTML = `complete (PDF+text): <b>${d.complete}/${d.total}</b>`
+    + (d.n_partial ? ` &nbsp;·&nbsp; <span style="color:var(--orange)">⚠ partial text: <b>${d.n_partial}</b> (re-clip)</span>` : "")
+    + (d.last_opened ? ` &nbsp;·&nbsp; last opened: ${esc(d.last_opened.title.slice(0,40))}` : "");
+
+  if(d.autofiled && d.autofiled.length && d.autofiled.length !== TOASTED_AUTO){
+    TOASTED_AUTO = d.autofiled.length; toast(`Took in ${d.autofiled.length} clip(s) → raw/txt/`);
+  }
+
+  // Downloads to file (PDFs need a one-click target; stray .md shown too)
+  // Capture current tray state first so a 4s poll-refresh can't clobber an
+  // open dropdown or wipe a manual pick the user hasn't Filed yet.
+  const dlCap = captureDl();
+  let dl = "";
+  if(d.pending && d.pending.length){
+    dl = `<h2>Downloads to file — ${d.pending.length}</h2>`;
+    d.pending.forEach((f, idx) => {
+      const opts = (f.kind==='pdf' ? d.need_pdf_opts : d.need_text_opts) || [];
+      const userPick = dlCap.vals[f.filename];   // survive re-render
+      const sel = userPick || f.match_stem || (d.last_opened ? d.last_opened.stem : (opts[0]||{}).stem) || "";
+      const picker = `<select id="pick-${idx}" data-filename="${esc(f.filename)}">`
+        + opts.map(o => `<option value="${esc(o.stem)}" ${o.stem===sel?'selected':''}>${esc(o.title.slice(0,70))}</option>`).join("")
+        + `</select>`;
+      const hint = f.match_stem ? 'auto-matched ✓ — confirm in the dropdown' : '⬇ pick the paper this belongs to (titles A–Z)';
+      dl += `<div class="row dl"><span class="badge b-ok">${f.kind.toUpperCase()}</span>
+        <div class="grow"><div class="title">${esc(f.filename)}</div><div class="sub">${hint}</div></div>
+        <span class="assign">assign&nbsp;to&nbsp;▾</span>${picker}
+        <button class="primary" onclick="fileIt(${idx},'${q(f.filename)}','${f.kind}','${q(f.match_stem)}')">File</button>
+        <button class="ghost" onclick="dismiss('${q(f.filename)}')" title="not a paper / ignore">✕</button></div>`;
+    });
+  }
+  // Don't rebuild the tray while the user has a dropdown open/focused — that's
+  // what was closing the popup and resetting the pick mid-interaction.
+  if(dlCap.focused === null){ $("#dl").innerHTML = dl; }
+
+  // To-do + in-progress (done collapsed below)
+  let html="", last=null, doneRows=[];
+  for(const p of d.papers){
+    if(p.status==='done'){ doneRows.push(p); continue; }
+    if(p.result!==last){ last=p.result; html += `<h2>${(GROUPS[p.result]||['','',p.result])[2]}</h2>`; }
+    const g = GROUPS[p.result] || ['b-err',p.result,p.result];
+    const txtChip = p.text_partial
+      ? `<span class="chip warn" title="abstract-only/truncated — re-clip">text ⚠</span>`
+      : `<span class="chip ${p.has_txt?'on':''}">${p.has_txt?'text ✓':'text ·'}</span>`;
+    const chips = `<span class="chip ${p.has_pdf?'on':''}">PDF ${p.has_pdf?'✓':'·'}</span>` + txtChip;
+    html += `<div class="row"><span class="badge ${g[0]}">${g[1]}</span>
+      <div class="grow"><div class="title">${esc(p.title)}</div>
+        <div class="sub">${esc(p.stem)} · <a href="${p.doi_url}" target="_blank" rel="noopener">${esc(p.doi)}</a></div></div>
+      <div class="chips">${chips}</div>
+      <button class="primary" onclick="openp('${q(p.doi)}')">Open →</button></div>`;
+  }
+  $("#list").innerHTML = html || `<p class="meta">Nothing left to retrieve. 🎉</p>`;
+
+  // done section (kept visible for tracking)
+  $("#donewrap").style.display = doneRows.length ? "" : "none";
+  $("#donewrap > summary").textContent = `✅ ${doneRows.length} complete (show)`;
+  $("#done").innerHTML = doneRows.map(p => `<div class="row" style="opacity:.6">
+     <span class="badge b-ok">done</span><div class="grow"><div class="title">${esc(p.title)}</div>
+     <div class="sub">${esc(p.stem)}</div></div>
+     <div class="chips"><span class="chip on">PDF ✓</span><span class="chip on">text ✓</span></div></div>`).join("");
+}
+
+async function openp(doi){
+  const r = await (await fetch('/api/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({doi})})).json();
+  window.open(r.url,'_blank','noopener');
+  toast('Opened — download the PDF (and clip the text); then File the PDF below');
+  load();
+}
+async function fileIt(idx, filename, kind, matchStem){
+  const sel=$(`#pick-${idx}`); const stem = sel ? sel.value : matchStem;
+  if(!stem){ toast('pick a paper first'); return; }
+  const r = await (await fetch('/api/file',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({filename,kind,stem})})).json();
+  if(!r.ok){ toast(r.error||'failed'); return; }
+  toast(`Filed ${kind} → ${stem}`);
+  if(kind==='md'){ await intake(); }   // take the clip into raw/txt right away (overwrites a partial)
+  else load();
+}
+async function dismiss(filename){
+  await fetch('/api/dismiss',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename})}); load();
+}
+async function intake(){
+  toast('Taking clips into source text…');
+  const r = await (await fetch('/api/intake',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
+  toast(r.ok ? 'source intake done → raw/txt/' : 'source intake had errors'); console.log(r.output); load();
+}
+async function regen(){
+  const r = await (await fetch('/api/regenerate',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
+  toast(r.ok ? `raw/to-clip.md updated (${r.written} to go)` : 'failed');
+}
+
+// Build the capture bookmarklet with THIS server's origin baked in, so it always
+// POSTs back to the right port. Posts as text/plain (a CORS-simple request → no
+// preflight surprises); the server reads the JSON body regardless of content-type.
+(function(){
+  const O = location.origin;
+  const code = "javascript:(function(){"
+    + "var d='',m=document.querySelector('meta[name=\\'citation_doi\\'],meta[name=\\'prism.doi\\'],meta[name=\\'DC.Identifier\\'],meta[name=\\'dc.identifier\\']');"
+    + "if(m)d=m.content||'';"
+    + "if(!d){var a=document.querySelector('a[href*=\\'doi.org/10.\\']');if(a)d=(a.href.split('doi.org/')[1]||'');}"
+    + "var mn=document.querySelector('main,article,[role=\\'main\\'],#article,.article')||document.body;"
+    + "fetch('" + O + "/api/capture-html',{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},"
+    + "body:JSON.stringify({html:document.documentElement.outerHTML,text:(mn.innerText||''),doi:d,url:location.href})})"
+    + ".then(function(r){return r.json();}).then(function(j){alert(j.ok?('Captured to wiki: '+j.stem+'  ('+j.status+', '+j.words+' words)'):('Capture failed: '+(j.error||'?')));})"
+    + ".catch(function(e){alert('Capture failed (is retrieve-ui running on " + O + " ?): '+e);});"
+    + "})()";
+  const el = document.getElementById('bm');
+  if (el) el.href = code;
+})();
+
+load(); setInterval(load, 4000);
+</script>
+</body>
+</html>

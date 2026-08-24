@@ -1,0 +1,9 @@
+# foundation-voters.example.txt — template for foundation-voters.txt
+#
+# Extra "voter" DOIs for foundation-finder.py: major reviews/surveys whose reference
+# lists vote on what's foundational (joined with the anchors in raw/anchor-papers.bib).
+# One DOI per line; "# ..." comments allowed; de-duplicated against the anchors.
+#
+# Copy to foundation-voters.txt and replace with your field's key reviews.
+10.0000/example.review.1     # First major review of the field
+10.0000/example.review.2     # A recent survey (broadens forward coverage)
